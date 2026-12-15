@@ -61,7 +61,7 @@ def _svg_aspect(tree) -> float:
     return 1.0
 
 
-def _svg_to_png(data: bytes) -> bytes:
+def _svg_to_png(data: bytes, edge: int = SVG_TARGET_EDGE) -> bytes:
     # unsafe=False: keine XML-Entities, und cairosvg (>= 2.8) lädt externe Verweise nicht,
     # sondern nur data:-URLs (cairosvg.url.safe_fetch). Version ist gepinnt, Test prüft es.
     # Es wird immer direkt in fester Zielgröße gerendert: die deklarierte Größe im SVG
@@ -72,9 +72,9 @@ def _svg_to_png(data: bytes) -> bytes:
         tree = cairosvg.parser.Tree(bytestring=data, unsafe=False)
         aspect = min(max(_svg_aspect(tree), 1 / 50), 50.0)
         if aspect >= 1:
-            ow, oh = SVG_TARGET_EDGE, max(1, round(SVG_TARGET_EDGE / aspect))
+            ow, oh = edge, max(1, round(edge / aspect))
         else:
-            ow, oh = max(1, round(SVG_TARGET_EDGE * aspect)), SVG_TARGET_EDGE
+            ow, oh = max(1, round(edge * aspect)), edge
         return cairosvg.svg2png(bytestring=data, unsafe=False, output_width=ow, output_height=oh,
                                 parent_width=ow, parent_height=oh)
     except Exception as exc:  # cairosvg wirft sehr unterschiedliche Fehler
@@ -95,11 +95,12 @@ def _normalize_mode(img: Image.Image) -> Image.Image:
     return img.convert("RGB")  # CMYK, YCbCr, LAB, HSV ...
 
 
-def to_png(data: bytes) -> bytes:
+def load_image(data: bytes, max_edge: int = MAX_EDGE, svg_edge: int = SVG_TARGET_EDGE) -> Image.Image:
+    """Beliebige Grafik -> RGB/RGBA, EXIF-Drehung angewendet, längste Kante <= max_edge."""
     if not data:
         raise ConversionError("Leere Datei / empty file")
     if looks_like_svg(data):
-        data = _svg_to_png(data)
+        data = _svg_to_png(data, svg_edge)
 
     try:
         img = Image.open(io.BytesIO(data))
@@ -107,7 +108,7 @@ def to_png(data: bytes) -> bytes:
         if img.width * img.height > MAX_PIXELS:
             raise Image.DecompressionBombError(f"{img.width}x{img.height}")
         if img.format == "JPEG":
-            img.draft("RGB", (MAX_EDGE, MAX_EDGE))  # spart RAM bei Riesenfotos
+            img.draft("RGB", (max_edge, max_edge))  # spart RAM bei Riesenfotos
         img.seek(0)  # GIF/WebP/APNG: erstes Bild
         img.load()
     except Image.DecompressionBombError as exc:
@@ -120,12 +121,17 @@ def to_png(data: bytes) -> bytes:
     icc = img.info.get("icc_profile")
     img = ImageOps.exif_transpose(img)
     img = _normalize_mode(img)
-    if max(img.size) > MAX_EDGE:
-        img.thumbnail((MAX_EDGE, MAX_EDGE), Image.Resampling.LANCZOS)
+    if max(img.size) > max_edge:
+        img.thumbnail((max_edge, max_edge), Image.Resampling.LANCZOS)
+    img.info = {"icc_profile": icc} if icc and img.mode in ("RGB", "RGBA") else {}
+    return img
 
+
+def to_png(data: bytes) -> bytes:
+    img = load_image(data)
     out = io.BytesIO()
     params = {"compress_level": 6}
-    if icc and img.mode in ("RGB", "RGBA"):
-        params["icc_profile"] = icc
+    if img.info.get("icc_profile"):
+        params["icc_profile"] = img.info["icc_profile"]
     img.save(out, format="PNG", **params)
     return out.getvalue()

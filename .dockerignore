@@ -6,3 +6,4 @@ deploy
 *.md
 .env
 __pycache__
+tools

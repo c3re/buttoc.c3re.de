@@ -1,11 +1,17 @@
 # buttoc.c3re.de
 
-Upload-Seite für die c3RE-Buttonmaschine auf dem 40C3 (FastAPI + Pillow/pillow-heif/cairosvg,
-Upload in eine Nextcloud-Freigabe per WebDAV). Überblick: README.md, Betrieb: docs/SERVER.md.
+Button-Studio für die c3RE-Buttonmaschine auf dem 40C3: Kreis-Editor (Canvas), /admin mit Freigabe und
+A4-PDF (reportlab) im Raster der 59-mm-Vorlage, lokale Hate-Symbol-Erkennung (onnxruntime), Kopie in eine
+Nextcloud-Freigabe per WebDAV. Überblick: README.md, Betrieb: docs/SERVER.md.
 
 - Tests: `DYLD_FALLBACK_LIBRARY_PATH=/opt/homebrew/lib .venv/bin/python -m pytest -q` (macOS braucht cairo aus Homebrew).
 - Deploy: Push auf `main` → c3re-Updater auf wau02 baut nachts neu. Sofort: siehe docs/SERVER.md.
 - wau02: Zugriffe bündeln, möglichst eine SSH-Sitzung pro Aufgabe.
 - Der Nextcloud-Freigabelink ist ein Geheimnis: nur in `/opt/docker/buttoc/.env`, nie ins Repo (auch nicht in Tests), nie in Logs.
+- Koordinatenvertrag Editor ↔ Server steht oben in `app/crop.py`; `app.js` und `crop.py` nur zusammen ändern,
+  `test_end_to_end_marker_position` sichert ihn ab.
+- Nichts nach außen schicken: keine Cloud-Moderation, keine externen Skripte/Schriften (Vorgabe c3RE).
+- Im Druck-PDF keine Linien/Marken (Papier ist vorperforiert). Klasse „Antifa“ wird nie gemeldet.
+- `compose`-Änderungen brauchen einen manuellen Schritt auf wau02 (Kopie außerhalb des Klons), siehe docs/SERVER.md.
 - Design: 40C3-Styleguide (Palette, Jersey 10 + Hack). Eingabefelder ≥ 16 px (iOS-Zoom).
 

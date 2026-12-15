@@ -1,6 +1,6 @@
 # Server: buttoc.c3re.de auf wau02
 
-Stand: 2026-12-15 (Ersteinrichtung)
+Stand: 2026-12-15 (Button-Studio: Kreis-Editor, /admin, PDF, lokale Symbol-Erkennung)
 
 | | |
 |---|---|
@@ -9,9 +9,10 @@ Stand: 2026-12-15 (Ersteinrichtung)
 | Projektordner | `/opt/docker/buttoc/` (root:root) |
 | Compose | `/opt/docker/buttoc/docker-compose.yml` (= `deploy/docker-compose.yml` aus diesem Repo) |
 | Quelle | `/opt/docker/buttoc/buttoc/` = Git-Klon von `https://github.com/c3re/buttoc.c3re.de` (Build-Kontext) |
-| Geheimnis | `/opt/docker/buttoc/.env` (0600, root): `NC_SHARE_URL` = Nextcloud-Freigabelink. **Nie ins Repo.** |
+| Geheimnis | `/opt/docker/buttoc/.env` (0600, root): `NC_SHARE_URL` = Nextcloud-Freigabelink, optional `ADMIN_PASSWORD`. **Nie ins Repo.** |
+| Daten | `/opt/docker/buttoc/data/` → `/data` im Container (Besitzer UID 10001): `buttoc.db` (SQLite, Aufträge), `jobs/` (Druck-PNG + Vorschau), `work/` (Arbeitskopien, verfallen nach 1 h) |
 | Proxy | Traefik v3 (`/opt/docker/traefik`), Netz `traefik_proxy`, Router `buttoc`/`buttoc-secure`, Zertifikat über Resolver `http` (Let's Encrypt HTTP-01) |
-| Container | Dienst `app`, Port 8000 intern, `mem_limit: 1536m`, `restart: always`, Healthcheck `/healthz` |
+| Container | Dienst `app`, Port 8000 intern, `mem_limit: 2g`, `restart: always`, Healthcheck `/healthz` (schlägt fehl, wenn `/data` nicht beschreibbar ist) |
 | Ablage | Nextcloud-Freigabe auf cloud.c3re.de (Ordner mit Schreibrecht) |
 
 ## Updates
@@ -30,19 +31,39 @@ cd /opt/docker/buttoc/buttoc && git pull --ff-only && cd .. && docker compose up
 EOF
 ```
 
+Achtung: `docker-compose.yml` liegt als Kopie **außerhalb** des Klons. Ändert sich `deploy/docker-compose.yml`
+(z. B. Volumes), muss die Kopie von Hand nachgezogen werden – der Updater tut das nicht:
+
+```sh
+ssh <admin>@wau02.c3re.de 'sudo -n bash -s' <<'EOF'
+cd /opt/docker/buttoc && git -C buttoc pull --ff-only && cp buttoc/deploy/docker-compose.yml docker-compose.yml \
+  && install -d -o 10001 -g 10001 -m 0750 data && docker compose up -d --build && docker compose ps
+EOF
+```
+
 Achtung: Lokale Änderungen im Klon auf dem Server blockieren den Updater („Git-Arbeitsbaum mit lokalen
 Änderungen“). Änderungen immer übers Repo.
 
 ## Prüfen
 
 ```sh
-curl -sS https://buttoc.c3re.de/healthz          # {"ok":true}
+curl -sS https://buttoc.c3re.de/healthz          # {"ok":true,"detect":true}
 ssh <admin>@wau02.c3re.de 'sudo -n bash -s' <<'EOF'
 cd /opt/docker/buttoc && docker compose ps && docker compose logs --tail 50 app
 EOF
 ```
 
-Logs enthalten nur den gespeicherten Dateinamen und Größen (Access-Log ist aus), keine IP-Adressen und nicht den Freigabelink.
+Logs enthalten nur Auftragsnummer, Wunschname, dpi, Prüftreffer und Dateinamen (Access-Log ist aus), keine IP-Adressen und nicht den Freigabelink.
+
+## Admin-Passwort
+
+`ADMIN_PASSWORD=…` in `/opt/docker/buttoc/.env` eintragen, dann `docker compose up -d`. Leer = `/admin` ist
+offen (nur für Tests; vor dem Aushängen des QR-Codes setzen). Benutzername beim Login ist egal.
+
+## Daten sichern / leeren
+
+Alles liegt in `/opt/docker/buttoc/data/`. Nach dem Congress: `docker compose down`, Ordner archivieren
+oder löschen. Die Nextcloud-Kopien bleiben davon unberührt.
 
 ## Freigabe wechseln
 
@@ -62,5 +83,7 @@ Traefik oder anderen Compose-Dateien).
 ## Bekannte Punkte
 
 - Der Freigabelink ist geheim und liegt nur serverseitig; die Seite gibt ihn nie an Browser heraus.
+- Symbol-Erkennung: `models/hate-symbols.onnx` wird ins Image gebaut; neu trainieren mit
+  `tools/hate_detector/train.py` (siehe `models/README.md`), Datei committen, ausrollen.
 - Rate-Limit pro IP (40/10 min) ist in-memory und großzügig, weil auf dem Congress viele Leute hinter
   derselben NAT-Adresse sitzen können.

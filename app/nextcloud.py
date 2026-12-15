@@ -54,3 +54,13 @@ class ShareClient:
             return r.status_code == 207
         except httpx.HTTPError:
             return False
+
+    def delete(self, filename: str) -> bool:
+        """Löscht eine Datei der Freigabe; True auch wenn sie schon weg war."""
+        try:
+            r = self._client.delete(self._url(filename), auth=self._auth)
+        except httpx.HTTPError as exc:
+            raise UploadError(f"Netzwerkfehler: {type(exc).__name__}") from None
+        if r.status_code in (200, 204, 404):
+            return True
+        raise UploadError(f"Nextcloud antwortet HTTP {r.status_code}")

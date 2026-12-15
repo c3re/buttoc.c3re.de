@@ -1,126 +1,374 @@
+/* Button Operation Center – Kreis-Editor.
+ *
+ * Koordinaten (Vertrag mit app/crop.py):
+ * - Zustand in Pixeln der GEDREHTEN Arbeitskopie: Bild liegt mit linker oberer Ecke bei (ox, oy)
+ *   in Bühnen-Pixeln (CSS), Maßstab s = Bühnen-Pixel pro Arbeitskopie-Pixel.
+ * - Die Bühne zeigt den Druckkreis Ø 72 mm (70 mm Rand + 1 mm Beschnitt) mit Durchmesser D.
+ * - Abgeschickt wird das Quadrat um diesen Kreis: x = (S/2 - D/2 - ox) / s, size = D / s.
+ * - rot = Drehung im Uhrzeigersinn in 90°-Schritten.
+ */
 (() => {
   "use strict";
-  const MAX_MB = 30;
   const $ = (id) => document.getElementById(id);
-  const form = $("form"), nameInput = $("name"), fileInput = $("file"), drop = $("drop");
-  const preview = $("preview"), dropText = $("drop-text"), fileInfo = $("file-info");
-  const submit = $("submit"), progress = $("progress"), bar = $("bar"), status = $("status");
-  const done = $("done"), doneName = $("done-name"), again = $("again"), dropTitle = $("drop-title");
-  let previewUrl = null;
+  const BLEED = 72, CUT = 70, VISIBLE = 55, MIN_ALPHA_FILL = 0.25, MAX_UPLOAD = 30 * 1024 * 1024;
+  const STAGE_FILL = 0.86; // Anteil der Bühne, den der Ø-72-Kreis einnimmt
+  const SWATCHES = ["#ffffff", "#031202", "#dfeed5", "#75b54b", "#13aea3", "#999fcd", "#b78fbf", "#eb5d9d",
+    "#eb6f83", "#f28931", "#fab93e", "#3b5831"];
+
+  const stage = $("stage"), ctx = stage.getContext("2d");
+  const zoom = $("zoom"), quality = $("quality"), nameInput = $("name"), submitBtn = $("submit");
+
+  let work = null;      // {token, w, h, alpha, min_dpi, good_dpi, preview}
+  let img = null;       // Vorschaubild
+  let st = null;        // {rot, s, ox, oy, bg}
+  let S = 0;            // Bühnengröße (CSS-Pixel)
   let busy = false;
 
-  const setStatus = (msg, isErr = false) => {
-    status.textContent = msg;
-    status.classList.toggle("err", isErr);
-  };
+  // ---------- Geometrie ----------
+  const D = () => S * STAGE_FILL;
+  const rotW = () => (st.rot % 2 ? work.h : work.w);
+  const rotH = () => (st.rot % 2 ? work.w : work.h);
+  const dpiFor = (sizePx) => sizePx / (BLEED / 25.4);
+  const minSizePx = () => work.min_dpi * BLEED / 25.4;
 
-  const fmtSize = (b) => (b > 1048576 ? (b / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(b / 1024)) + " KB");
-
-  function showFile(file) {
-    if (previewUrl) URL.revokeObjectURL(previewUrl);
-    previewUrl = null;
-    preview.hidden = true;
-    dropTitle.textContent = file ? "Anderes Bild wählen" : "Bild auswählen";
-    if (!file) {
-      drop.classList.remove("has-file");
-      fileInfo.hidden = true;
-      return;
-    }
-    drop.classList.add("has-file");
-    fileInfo.hidden = false;
-    fileInfo.textContent = `${file.name} · ${fmtSize(file.size)}`;
-    // HEIC kann der Browser meist nicht anzeigen – dann eben nur Dateiname.
-    previewUrl = URL.createObjectURL(file);
-    preview.onload = () => { preview.hidden = false; };
-    preview.onerror = () => { preview.hidden = true; };
-    preview.src = previewUrl;
-    setStatus("");
+  function scaleLimits() {
+    const cover = D() / Math.min(rotW(), rotH());
+    const min = work.alpha ? D() * MIN_ALPHA_FILL / Math.max(rotW(), rotH()) : cover;
+    const sharpMax = D() / minSizePx(); // weiter hinein wäre zu unscharf
+    const max = Math.max(cover, Math.min(sharpMax, cover * 12));
+    return { min: Math.min(min, max), max, cover };
   }
 
-  fileInput.addEventListener("change", () => showFile(fileInput.files[0]));
+  function clampScale() {
+    const lim = scaleLimits();
+    st.s = Math.min(Math.max(st.s, lim.min), lim.max);
+  }
 
-  ["dragenter", "dragover"].forEach((ev) => drop.addEventListener(ev, (e) => {
-    e.preventDefault(); drop.classList.add("over");
-  }));
-  ["dragleave", "dragend", "drop"].forEach((ev) => drop.addEventListener(ev, () => drop.classList.remove("over")));
-  drop.addEventListener("drop", (e) => {
-    e.preventDefault();
-    const files = e.dataTransfer && e.dataTransfer.files;
-    if (files && files.length) {
-      const dt = new DataTransfer();
-      dt.items.add(files[0]);
-      fileInput.files = dt.files;
-      showFile(files[0]);
+  function clampPan() {
+    const iw = rotW() * st.s, ih = rotH() * st.s, d = D(), c = S / 2;
+    if (work.alpha) { // Kreismitte muss auf dem Bild liegen, Rest füllt die Hintergrundfarbe
+      st.ox = Math.min(Math.max(st.ox, c - iw), c);
+      st.oy = Math.min(Math.max(st.oy, c - ih), c);
+    } else { // Kreis muss ganz im Bild liegen: bis zum äußeren Rand gefüllt
+      st.ox = Math.min(Math.max(st.ox, c + d / 2 - iw), c - d / 2);
+      st.oy = Math.min(Math.max(st.oy, c + d / 2 - ih), c - d / 2);
     }
-  });
-  // Seitenweit ablegen soll nicht die Datei im Browser öffnen
-  window.addEventListener("dragover", (e) => e.preventDefault());
-  window.addEventListener("drop", (e) => e.preventDefault());
+  }
 
-  form.addEventListener("submit", (e) => {
+  function zoomAt(px, py, factor) {
+    const before = st.s;
+    st.s *= factor;
+    clampScale();
+    const k = st.s / before;
+    st.ox = px - (px - st.ox) * k;
+    st.oy = py - (py - st.oy) * k;
+    update();
+  }
+
+  function fill() {
+    st.s = scaleLimits().cover;
+    st.ox = S / 2 - rotW() * st.s / 2;
+    st.oy = S / 2 - rotH() * st.s / 2;
+    update();
+  }
+
+  function crop() {
+    const d = D();
+    return { x: (S / 2 - d / 2 - st.ox) / st.s, y: (S / 2 - d / 2 - st.oy) / st.s, size: d / st.s };
+  }
+
+  // ---------- Zeichnen ----------
+  function resize() {
+    const newS = Math.max(200, Math.floor(stage.parentElement.getBoundingClientRect().width));
+    const dpr = Math.min(window.devicePixelRatio || 1, 3);
+    if (st && S) { const k = newS / S; st.s *= k; st.ox *= k; st.oy *= k; }
+    S = newS;
+    stage.style.width = stage.style.height = S + "px";
+    stage.width = stage.height = Math.round(S * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (st) update();
+  }
+
+  function drawImage(c) {
+    c.save();
+    c.translate(st.ox, st.oy);
+    c.scale(st.s, st.s);
+    if (st.rot === 1) { c.translate(work.h, 0); c.rotate(Math.PI / 2); }
+    else if (st.rot === 2) { c.translate(work.w, work.h); c.rotate(Math.PI); }
+    else if (st.rot === 3) { c.translate(0, work.w); c.rotate(-Math.PI / 2); }
+    c.imageSmoothingQuality = "high";
+    c.drawImage(img, 0, 0, work.w, work.h);
+    c.restore();
+  }
+
+  function draw() {
+    const c = S / 2, r72 = D() / 2, r70 = r72 * CUT / BLEED, r55 = r72 * VISIBLE / BLEED;
+    ctx.fillStyle = work.alpha ? st.bg : "#0b2208";
+    ctx.fillRect(0, 0, S, S);
+    drawImage(ctx);
+    ctx.beginPath(); // außerhalb des Druckkreises abdunkeln
+    ctx.rect(0, 0, S, S);
+    ctx.arc(c, c, r72, 0, Math.PI * 2, true);
+    ctx.fillStyle = "rgba(3,18,2,.8)";
+    ctx.fill();
+    ctx.beginPath(); // Umschlag-Zone leicht abdunkeln
+    ctx.arc(c, c, r72, 0, Math.PI * 2);
+    ctx.arc(c, c, r55, 0, Math.PI * 2, true);
+    ctx.fillStyle = "rgba(3,18,2,.3)";
+    ctx.fill();
+    ctx.save();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = "#75b54b";
+    ctx.beginPath(); ctx.arc(c, c, r70, 0, Math.PI * 2); ctx.stroke();
+    ctx.setLineDash([7, 6]);
+    ctx.strokeStyle = "#dfeed5";
+    ctx.beginPath(); ctx.arc(c, c, r55, 0, Math.PI * 2); ctx.stroke();
+    ctx.restore();
+  }
+
+  function update() {
+    clampScale();
+    clampPan();
+    draw();
+    const lim = scaleLimits();
+    zoom.disabled = lim.max <= lim.min * 1.001;
+    zoom.value = zoom.disabled ? 0 : Math.round(1000 * Math.log(st.s / lim.min) / Math.log(lim.max / lim.min));
+    const dpi = Math.round(dpiFor(crop().size));
+    let cls, text;
+    if (dpi >= work.good_dpi) {
+      cls = "ok"; text = `✓ Scharf (${dpi} dpi) <span class="en">sharp</span>`;
+    } else if (dpi >= work.min_dpi) {
+      cls = "warn"; text = `◐ Geht noch (${dpi} dpi) – ein größeres Bild wäre schärfer <span class="en">ok – a bigger image would be sharper</span>`;
+    } else {
+      cls = "bad"; text = `✗ Zu unscharf (${dpi} dpi): Das Bild ist zu klein für einen Button, bitte ein größeres wählen. <span class="en">too blurry – the image is too small, please choose a bigger one</span>`;
+    }
+    quality.className = "quality " + cls;
+    quality.innerHTML = text;
+    submitBtn.disabled = busy || cls === "bad";
+  }
+
+  // ---------- Gesten: ziehen, zwei Finger zoomen, Mausrad, Tastatur ----------
+  const pointers = new Map();
+  let last = null; // {x, y, dist}
+
+  function pos(e) {
+    const r = stage.getBoundingClientRect();
+    return { x: e.clientX - r.left, y: e.clientY - r.top };
+  }
+  function gesture() {
+    const pts = [...pointers.values()];
+    if (pts.length === 1) return { x: pts[0].x, y: pts[0].y, dist: 0 };
+    const [a, b] = pts;
+    return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, dist: Math.hypot(a.x - b.x, a.y - b.y) };
+  }
+
+  stage.addEventListener("pointerdown", (e) => {
+    if (!st) return;
+    stage.setPointerCapture(e.pointerId);
+    pointers.set(e.pointerId, pos(e));
+    last = gesture();
     e.preventDefault();
-    if (busy) return;
-    const name = nameInput.value.trim();
-    const file = fileInput.files[0];
-    if (!name) { setStatus("Bitte einen Wunschnamen angeben / please enter a name", true); nameInput.focus(); return; }
-    if (!file) { setStatus("Bitte eine Grafik auswählen / please choose an image", true); return; }
-    if (file.size > MAX_MB * 1048576) { setStatus(`Datei zu groß (max. ${MAX_MB} MB) / file too large`, true); return; }
+  });
+  stage.addEventListener("pointermove", (e) => {
+    if (!st || !pointers.has(e.pointerId)) return;
+    pointers.set(e.pointerId, pos(e));
+    const g = gesture();
+    if (last) {
+      if (g.dist && last.dist) {
+        const before = st.s;
+        st.s *= g.dist / last.dist;
+        clampScale();
+        const k = st.s / before;
+        st.ox = last.x - (last.x - st.ox) * k;
+        st.oy = last.y - (last.y - st.oy) * k;
+      }
+      st.ox += g.x - last.x;
+      st.oy += g.y - last.y;
+      update();
+    }
+    last = g;
+  });
+  const lift = (e) => { pointers.delete(e.pointerId); last = pointers.size ? gesture() : null; };
+  ["pointerup", "pointercancel", "lostpointercapture"].forEach((t) => stage.addEventListener(t, lift));
 
-    const data = new FormData();
-    data.append("name", name);
-    data.append("file", file);
+  stage.addEventListener("wheel", (e) => {
+    if (!st) return;
+    e.preventDefault();
+    const p = pos(e);
+    zoomAt(p.x, p.y, Math.exp(-e.deltaY * (e.deltaMode ? 0.05 : 0.0015)));
+  }, { passive: false });
 
+  stage.addEventListener("keydown", (e) => {
+    if (!st) return;
+    const step = e.shiftKey ? 40 : 10;
+    const keys = { ArrowLeft: [step, 0], ArrowRight: [-step, 0], ArrowUp: [0, step], ArrowDown: [0, -step] };
+    if (keys[e.key]) { st.ox += keys[e.key][0]; st.oy += keys[e.key][1]; update(); }
+    else if (e.key === "+" || e.key === "=") zoomAt(S / 2, S / 2, 1.1);
+    else if (e.key === "-") zoomAt(S / 2, S / 2, 1 / 1.1);
+    else return;
+    e.preventDefault();
+  });
+
+  zoom.addEventListener("input", () => {
+    const lim = scaleLimits();
+    zoomAt(S / 2, S / 2, lim.min * Math.pow(lim.max / lim.min, zoom.value / 1000) / st.s);
+  });
+
+  $("rotate").addEventListener("click", () => {
+    // Punkt in der Bühnenmitte bleibt fest: (u, v) -> (H_alt - v, u) bei 90° im Uhrzeigersinn
+    const u = (S / 2 - st.ox) / st.s, v = (S / 2 - st.oy) / st.s, h = rotH();
+    st.rot = (st.rot + 1) % 4;
+    st.ox = S / 2 - (h - v) * st.s;
+    st.oy = S / 2 - u * st.s;
+    update();
+  });
+  $("fit").addEventListener("click", fill);
+
+  // ---------- Hintergrundfarben (nur bei transparenten Bildern) ----------
+  const swatches = $("swatches");
+  for (const col of SWATCHES) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "swatch";
+    b.style.background = col;
+    b.setAttribute("role", "radio");
+    b.setAttribute("aria-label", col);
+    b.dataset.color = col;
+    b.addEventListener("click", () => { st.bg = col; markSwatch(); update(); });
+    swatches.appendChild(b);
+  }
+  function markSwatch() {
+    for (const b of swatches.children) b.setAttribute("aria-checked", String(b.dataset.color === st.bg));
+  }
+
+  // ---------- Netz ----------
+  function status(el, msg, err) {
+    el.textContent = msg || "";
+    el.classList.toggle("err", !!err);
+  }
+
+  function post(url, body, onProgress) {
+    return new Promise((resolve) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open("POST", url);
+      xhr.timeout = 600000;
+      xhr.setRequestHeader("Accept", "application/json");
+      if (!(body instanceof FormData)) xhr.setRequestHeader("Content-Type", "application/json");
+      if (onProgress) xhr.upload.addEventListener("progress", onProgress);
+      xhr.onload = () => {
+        let j = null;
+        try { j = JSON.parse(xhr.responseText); } catch (_) { /* kein JSON */ }
+        resolve({ status: xhr.status, json: j });
+      };
+      xhr.onerror = () => resolve({ status: 0, json: null });
+      xhr.ontimeout = () => resolve({ status: 0, json: { error: "Zeitüberschreitung / timeout" } });
+      xhr.send(body);
+    });
+  }
+
+  // ---------- Schritt 1: Bild hochladen ----------
+  const fileInput = $("file"), drop = $("drop"), progress = $("progress"), bar = $("bar"), pickStatus = $("pick-status");
+
+  async function choose(file) {
+    if (!file || busy) return;
+    if (file.size > MAX_UPLOAD) { status(pickStatus, "Datei zu groß (max. 30 MB) / file too large (max 30 MB)", true); return; }
     busy = true;
-    submit.disabled = true;
+    status(pickStatus, "Lädt hoch … / uploading …");
     progress.hidden = false;
     progress.classList.remove("busy");
     bar.style.width = "0";
-    setStatus("Lade hoch … / uploading …");
+    const fd = new FormData();
+    fd.append("file", file, file.name || "bild");
+    const res = await post("/api/prepare", fd, (e) => {
+      if (!e.lengthComputable) return;
+      bar.style.width = Math.round(100 * e.loaded / e.total) + "%";
+      if (e.loaded >= e.total) { progress.classList.add("busy"); status(pickStatus, "Wird aufbereitet … / processing …"); }
+    });
+    progress.hidden = true;
+    busy = false;
+    fileInput.value = "";
+    if (res.status !== 200 || !res.json || !res.json.ok) {
+      status(pickStatus, (res.json && res.json.error) || "Upload fehlgeschlagen, bitte nochmal / upload failed, please retry", true);
+      return;
+    }
+    const w = res.json;
+    const pic = new Image();
+    pic.onload = () => {
+      work = w;
+      img = pic;
+      status(pickStatus, "");
+      $("step-pick").hidden = true;
+      $("step-place").hidden = false;
+      $("bg-row").hidden = !work.alpha;
+      st = { rot: 0, s: 1, ox: 0, oy: 0, bg: "#ffffff" };
+      markSwatch();
+      resize();
+      fill();
+      $("step-place").scrollIntoView({ behavior: "smooth", block: "start" });
+    };
+    pic.onerror = () => status(pickStatus, "Vorschau konnte nicht geladen werden / preview failed", true);
+    pic.src = w.preview;
+  }
 
-    const xhr = new XMLHttpRequest();
-    xhr.open("POST", "/api/upload");
-    xhr.setRequestHeader("Accept", "application/json");
-    xhr.timeout = 600000; // volles Congress-WLAN: 30 MB können dauern
-    xhr.upload.onprogress = (ev) => {
-      if (ev.lengthComputable) bar.style.width = Math.round((ev.loaded / ev.total) * 100) + "%";
-    };
-    xhr.upload.onload = () => {
-      progress.classList.add("busy");
-      setStatus("Wandle um … / converting …");
-    };
-    const finish = () => {
-      busy = false;
-      submit.disabled = false;
-      progress.hidden = true;
-      progress.classList.remove("busy");
-    };
-    xhr.onload = () => {
-      finish();
-      let res = null;
-      try { res = JSON.parse(xhr.responseText); } catch (_) { /* z. B. Proxy-Fehlerseite */ }
-      if (xhr.status === 200 && res && res.ok) {
-        doneName.textContent = res.filename;
-        form.hidden = true;
-        done.hidden = false;
-        done.focus();
-        done.scrollIntoView({ behavior: "smooth", block: "start" });
-      } else if (xhr.status === 413) {
-        setStatus(`Datei zu groß (max. ${MAX_MB} MB) / file too large`, true);
-      } else {
-        setStatus((res && res.error) || `Fehler ${xhr.status} – bitte nochmal versuchen / please try again`, true);
-      }
-    };
-    xhr.onerror = () => { finish(); setStatus("Keine Verbindung – bitte nochmal versuchen / connection failed, please retry", true); };
-    xhr.ontimeout = () => { finish(); setStatus("Zeitüberschreitung – bitte nochmal versuchen / timed out, please retry", true); };
-    xhr.send(data);
-  });
+  fileInput.addEventListener("change", () => choose(fileInput.files[0]));
+  ["dragenter", "dragover"].forEach((t) => drop.addEventListener(t, (e) => { e.preventDefault(); drop.classList.add("over"); }));
+  ["dragleave", "drop"].forEach((t) => drop.addEventListener(t, () => drop.classList.remove("over")));
+  drop.addEventListener("drop", (e) => { e.preventDefault(); choose(e.dataTransfer.files[0]); });
 
-  again.addEventListener("click", () => {
-    form.reset();
-    showFile(null);
-    setStatus("");
-    done.hidden = true;
-    form.hidden = false;
-    nameInput.focus();
-  });
+  function reset() {
+    work = img = st = null;
+    $("step-place").hidden = true;
+    $("done").hidden = true;
+    $("step-pick").hidden = false;
+    status($("place-status"), "");
+  }
+  $("other").addEventListener("click", reset);
+  $("again").addEventListener("click", () => { reset(); nameInput.value = ""; window.scrollTo({ top: 0, behavior: "smooth" }); });
+
+  // ---------- Schritt 3: abschicken ----------
+  async function send() {
+    if (busy || !st) return;
+    const placeStatus = $("place-status");
+    const name = nameInput.value.trim();
+    if (!name) { status(placeStatus, "Bitte einen Namen eingeben / please enter a name", true); nameInput.focus(); return; }
+    busy = true;
+    submitBtn.disabled = true;
+    status(placeStatus, "Wird gesendet … / sending …");
+    const res = await post("/api/submit", JSON.stringify({ token: work.token, name, crop: crop(), rot: st.rot * 90, bg: st.bg }));
+    busy = false;
+    update();
+    if (res.status !== 200 || !res.json || !res.json.ok) {
+      status(placeStatus, (res.json && res.json.error) || "Senden fehlgeschlagen, bitte nochmal / sending failed, please retry", true);
+      if (res.status === 410) setTimeout(reset, 3000);
+      return;
+    }
+    $("done-preview").src = snapshot();
+    $("done-name").textContent = res.json.name;
+    $("step-place").hidden = true;
+    $("done").hidden = false;
+    $("done").focus();
+    $("done").scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+  submitBtn.addEventListener("click", send);
+  nameInput.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); send(); } });
+
+  /* Kleine Button-Vorschau (Ø 70 = Perforation) ohne Ringe, für die Bestätigung. */
+  function snapshot() {
+    const n = 240, c = document.createElement("canvas");
+    c.width = c.height = n;
+    const x = c.getContext("2d"), k = n / (D() * CUT / BLEED);
+    x.beginPath();
+    x.arc(n / 2, n / 2, n / 2, 0, Math.PI * 2);
+    x.clip();
+    x.fillStyle = work.alpha ? st.bg : "#0b2208";
+    x.fillRect(0, 0, n, n);
+    x.translate(n / 2, n / 2);
+    x.scale(k, k);
+    x.translate(-S / 2, -S / 2);
+    drawImage(x);
+    return c.toDataURL("image/png");
+  }
+
+  let rz = 0;
+  window.addEventListener("resize", () => { cancelAnimationFrame(rz); rz = requestAnimationFrame(() => { if (st) resize(); }); });
 })();

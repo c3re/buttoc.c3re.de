@@ -13,7 +13,7 @@
 <body>
   <main class="wrap">
     <header class="head">
-      <img class="logo" src="/static/img/logo.svg" alt="40C3 Logo" width="68" height="88">
+      <img class="logo" src="/static/img/c3re-logo.png" alt="c3RE Logo" width="68" height="88">
       <div>
         <h1>Button<br>Operation<br>Center<span class="cursor">_</span></h1>
         <p class="tag">c3RE @ 40C3 · MODEL_CITIZENS</p>
@@ -21,58 +21,86 @@
     </header>
 
     <p class="intro">
-      Lade dein Motiv hoch – wir pressen es dir an unserer Buttonmaschine zum Button.
-      <span class="en">Upload your artwork and we'll turn it into a button at our button machine.</span>
+      Mach dir deinen eigenen Button: Bild wählen, im Kreis platzieren, abschicken – wir pressen ihn an unserer Buttonmaschine.
+      <span class="en">Make your own button: pick an image, place it in the circle, send it – we press it at our button machine.</span>
     </p>
 
-    <form id="form" class="box" action="/api/upload" method="post" enctype="multipart/form-data" novalidate>
-      <h2 class="box-title">Motiv hochladen <span class="star" aria-hidden="true">★</span></h2>
+    <!-- Schritt 1 -->
+    <section id="step-pick" class="box">
+      <h2 class="box-title"><span>1 · Bild wählen</span> <span class="star" aria-hidden="true">★</span></h2>
       <div class="box-body">
-        <label class="field" for="name">
-          <span class="label">Wunschname <span class="en">/ name</span></span>
-          <input id="name" name="name" type="text" required maxlength="60" autocomplete="off"
-                 autocapitalize="off" spellcheck="false" enterkeyhint="next" placeholder="z. B. blahaj-mona">
-          <span class="hint">So heißt die Datei – damit findet dich die Crew an der Maschine.
-            <span class="en">Your file will be named like this – tell it to the crew at the machine.</span></span>
+        <label id="drop" class="drop" for="file">
+          <input id="file" name="file" type="file" accept="image/*,.heic,.heif,.svg,.webp,.avif">
+          <span class="drop-text">
+            <strong>Bild auswählen</strong><span class="desktop-only"> oder hierher ziehen</span>
+            <span class="en">choose an image<span class="desktop-only"> or drop it here</span></span>
+          </span>
         </label>
+        <span class="hint">JPG, PNG, HEIC, WebP, GIF, SVG · max. 30 MB · am besten groß und scharf
+          <span class="en">the bigger and sharper, the better</span></span>
+        <div id="progress" class="progress" hidden aria-hidden="true"><div id="bar"></div></div>
+        <p id="pick-status" class="status" role="status" aria-live="polite"></p>
+      </div>
+    </section>
 
-        <div class="field">
-          <span class="label" id="file-label">Grafik <span class="en">/ image</span></span>
-          <label id="drop" class="drop" for="file" aria-labelledby="file-label">
-            <input id="file" name="file" type="file" required
-                   accept="image/*,.heic,.heif,.svg,.webp,.avif">
-            <img id="preview" alt="" hidden>
-            <span id="drop-text" class="drop-text">
-              <strong id="drop-title">Bild auswählen</strong><span class="desktop-only"> oder hierher ziehen</span>
-              <span class="en">choose an image<span class="desktop-only"> or drop it here</span></span>
-            </span>
-            <span id="file-info" class="file-info" hidden></span>
-          </label>
-          <span class="hint">JPG, PNG, HEIC, WebP, GIF, SVG · max. 30 MB · wird zu PNG umgewandelt
-            <span class="en">converted to PNG</span></span>
+    <!-- Schritt 2 + 3 -->
+    <section id="step-place" class="box" hidden>
+      <h2 class="box-title"><span>2 · Platzieren</span> <span class="star" aria-hidden="true">★</span></h2>
+      <div class="box-body">
+        <div class="stage-wrap">
+          <canvas id="stage" class="stage" tabindex="0" role="img"
+                  aria-label="Button-Vorschau. Ziehen verschiebt, zwei Finger oder Mausrad zoomen, Pfeiltasten verschieben, Plus und Minus zoomen."></canvas>
+        </div>
+        <ul class="legend">
+          <li><i class="lg-solid"></i>Rand – wird um den Button geklappt <span class="en">edge – wraps around the button</span></li>
+          <li><i class="lg-dash"></i>sichtbare Vorderseite <span class="en">visible front</span></li>
+        </ul>
+
+        <div class="controls">
+          <label class="zoom"><span class="label-inline">Größe <span class="en-inline">/ size</span></span>
+            <input id="zoom" type="range" min="0" max="1000" value="0" step="1"></label>
+          <div class="tool-row">
+            <button id="rotate" class="btn btn-small btn-quiet" type="button" title="Um 90° drehen">↻ Drehen</button>
+            <button id="fit" class="btn btn-small btn-quiet" type="button" title="Bild füllt den Kreis">⤢ Füllen</button>
+          </div>
+          <div id="bg-row" class="bg-row" hidden>
+            <span class="label-inline">Hintergrund <span class="en-inline">/ background</span></span>
+            <div id="swatches" class="swatches" role="radiogroup" aria-label="Hintergrundfarbe"></div>
+          </div>
         </div>
 
-        <button id="submit" class="btn" type="submit">Hochladen <span class="en-inline">/ upload</span></button>
+        <p id="quality" class="quality" aria-live="polite"></p>
 
-        <div id="progress" class="progress" hidden aria-hidden="true"><div id="bar"></div></div>
-        <p id="status" class="status" role="status" aria-live="polite"></p>
+        <h3 class="sub">3 · Name <span class="en-inline">/ name</span></h3>
+        <label class="field" for="name">
+          <input id="name" name="name" type="text" required maxlength="60" autocomplete="off"
+                 autocapitalize="off" spellcheck="false" enterkeyhint="send" placeholder="z. B. blahaj-mona">
+          <span class="hint">Unter diesem Namen findet dich die Crew an der Maschine.
+            <span class="en">The crew finds your button by this name.</span></span>
+        </label>
+
+        <button id="submit" class="btn" type="button">Abschicken <span class="en-inline">/ send</span></button>
+        <p id="place-status" class="status" role="status" aria-live="polite"></p>
+        <button id="other" class="link" type="button">anderes Bild wählen <span class="en-inline">/ other image</span></button>
       </div>
-    </form>
+    </section>
 
     <section id="done" class="box done" hidden tabindex="-1">
-      <h2 class="box-title">Angekommen! <span class="star" aria-hidden="true">★</span></h2>
+      <h2 class="box-title"><span>Angekommen!</span> <span class="star" aria-hidden="true">★</span></h2>
       <div class="box-body">
-        <p>Dein Motiv liegt bereit als <span class="en">Your artwork is saved as</span></p>
+        <img id="done-preview" class="done-preview" alt="Dein Button">
+        <p>Dein Button heißt <span class="en">Your button is called</span></p>
         <p class="filename"><code id="done-name"></code></p>
-        <p>Komm an unsere Buttonmaschine und nenn diesen Namen.
-          <span class="en">Come to our button machine and tell us this name.</span></p>
-        <button id="again" class="btn btn-quiet" type="button">Noch ein Motiv <span class="en-inline">/ another one</span></button>
+        <p>Komm an unseren Stand und nenn diesen Namen. Die Crew prüft jedes Motiv vor dem Druck.
+          <span class="en">Come to our booth and tell us this name. The crew checks every design before printing.</span></p>
+        <button id="again" class="btn btn-quiet" type="button">Noch ein Button <span class="en-inline">/ another one</span></button>
       </div>
     </section>
 
     <aside class="note">
-      Bitte nur Bilder hochladen, die du verwenden darfst. Metadaten wie GPS werden beim Umwandeln entfernt.
-      <span class="en">Only upload images you're allowed to use. Metadata such as GPS is stripped during conversion.</span>
+      Bitte nur Bilder hochladen, die du verwenden darfst. Metadaten wie GPS werden entfernt.
+      Menschenverachtende Motive drucken wir nicht.
+      <span class="en">Only upload images you're allowed to use. Metadata such as GPS is removed. We don't print hateful content.</span>
     </aside>
 
     <footer class="foot">
@@ -80,7 +108,7 @@
       <p>c3RE · buttoc.c3re.de</p>
     </footer>
   </main>
-  <noscript><style>.desktop-only{display:none}</style></noscript>
+  <noscript><p class="wrap status err">Bitte JavaScript einschalten – der Kreis-Editor braucht es. / Please enable JavaScript.</p></noscript>
   <script src="/static/app.js" defer></script>
 </body>
 </html>

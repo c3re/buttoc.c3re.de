@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#031202">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Admin · Button Operation Center</title>
+  <link rel="icon" href="/static/img/logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body class="admin">
+  <main class="wrap wide">
+    <header class="head small">
+      <img class="logo" src="/static/img/c3re-logo.png" alt="" width="40" height="52">
+      <h1>buttoc admin<span class="cursor">_</span></h1>
+    </header>
+
+    <p id="open-warning" class="status err" hidden>
+      Der Admin-Bereich ist ohne Passwort offen. Vor dem Aushängen des QR-Codes <code>ADMIN_PASSWORD</code> setzen.
+    </p>
+    <p id="detect-info" class="hint"></p>
+
+    <section class="box">
+      <h2 class="box-title"><span>Druckbogen</span> <span class="star" aria-hidden="true">★</span></h2>
+      <div class="box-body">
+        <p id="print-summary" class="print-summary">–</p>
+        <div class="print-grid">
+          <label class="field">
+            <span class="label">Erster Platz</span>
+            <select id="start-slot">
+              <option value="1">1 · oben links</option><option value="2">2 · oben rechts</option>
+              <option value="3">3 · Mitte links</option><option value="4">4 · Mitte rechts</option>
+              <option value="5">5 · unten links</option><option value="6">6 · unten rechts</option>
+            </select>
+          </label>
+          <label class="field">
+            <span class="label">Versatz x (mm)</span>
+            <input id="dx" type="number" step="0.1" min="-10" max="10" value="0" inputmode="decimal">
+          </label>
+          <label class="field">
+            <span class="label">Versatz y (mm)</span>
+            <input id="dy" type="number" step="0.1" min="-10" max="10" value="0" inputmode="decimal">
+          </label>
+        </div>
+        <button id="make-pdf" class="btn" type="button">PDF erstellen</button>
+        <p class="hint">Im PDF-Viewer mit <strong>100 % / „Tatsächliche Größe“</strong> drucken, nicht „An Seite anpassen“.
+          Danach gelten die Buttons als gedruckt; nachdrucken = Stückzahl wieder setzen.
+          Versatz: positiv = nach rechts / unten.</p>
+        <p id="pdf-status" class="status" role="status" aria-live="polite"></p>
+      </div>
+    </section>
+
+    <input id="search" class="search" type="search" placeholder="Name suchen …" autocomplete="off" spellcheck="false"
+           aria-label="Motiv nach Name suchen">
+    <div class="filter" role="tablist">
+      <button class="tab" data-filter="all" role="tab">Alle <span id="count-all"></span></button>
+      <button class="tab" data-filter="new" role="tab">Neu <span id="count-new"></span></button>
+      <button class="tab" data-filter="approved" role="tab">Freigegeben <span id="count-approved"></span></button>
+      <button id="cloud-retry" class="tab" type="button" hidden>Nextcloud nachholen</button>
+    </div>
+    <p id="list-status" class="status" role="status" aria-live="polite"></p>
+    <div id="jobs" class="jobs"></div>
+  </main>
+  <template id="job-tpl">
+    <article class="job">
+      <img class="thumb" alt="" loading="lazy">
+      <div class="job-body">
+        <h3 class="job-name"></h3>
+        <p class="job-meta"></p>
+        <p class="badges"></p>
+        <div class="job-actions">
+          <button class="btn btn-small approve" type="button"></button>
+          <div class="stepper" aria-label="Stückzahl">
+            <button class="minus" type="button" aria-label="weniger">−</button>
+            <input class="copies" type="number" min="0" max="999" inputmode="numeric" aria-label="Stückzahl">
+            <button class="plus" type="button" aria-label="mehr">+</button>
+          </div>
+          <button class="btn btn-small btn-quiet delete" type="button">Löschen</button>
+        </div>
+      </div>
+    </article>
+  </template>
+  <script src="/static/admin.js" defer></script>
+</body>
+</html>

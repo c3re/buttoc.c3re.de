@@ -3,7 +3,6 @@ import io
 
 import pillow_heif
 import pytest
-from fastapi.testclient import TestClient
 from PIL import Image
 
 from app import main
@@ -25,30 +24,6 @@ def open_png(data):
     im = Image.open(io.BytesIO(data))
     assert im.format == "PNG"
     return im
-
-
-class FakeShare:
-    def __init__(self, taken=()):
-        self.files = {n: b"" for n in taken}
-
-    def upload_unique(self, stem, data):
-        for name in candidates(stem):
-            if name not in self.files:
-                self.files[name] = data
-                return name
-        raise UploadError("voll")
-
-
-@pytest.fixture
-def client():
-    main.app.state.share = FakeShare(taken={"belegt.png"})
-    main._hits.clear()
-    with TestClient(main.app) as c:
-        yield c
-    main.app.state.share = None
-
-
-J = {"Accept": "application/json"}
 
 
 # ---------- Namen ----------
@@ -246,72 +221,3 @@ def test_share_client_error():
                      client=httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(500))))
     with pytest.raises(UploadError):
         sc.upload_unique("x", b"png")
-
-
-# ---------- HTTP ----------
-
-def test_index(client):
-    r = client.get("/")
-    assert r.status_code == 200
-    assert "Button" in r.text
-    assert "default-src 'self'" in r.headers["content-security-policy"]
-
-
-def test_healthz(client):
-    assert client.get("/healthz").json() == {"ok": True}
-
-
-def test_upload_ok(client):
-    r = client.post("/api/upload", data={"name": "Blåhaj"}, files={"file": ("x.jpg", img_bytes("JPEG"), "image/jpeg")}, headers=J)
-    assert r.status_code == 200, r.text
-    assert r.json() == {"ok": True, "filename": "Blåhaj.png"}
-    open_png(main.app.state.share.files["Blåhaj.png"])
-
-
-def test_upload_collision(client):
-    r = client.post("/api/upload", data={"name": "belegt"}, files={"file": ("x.png", img_bytes("PNG"), "image/png")}, headers=J)
-    assert r.json()["filename"] == "belegt-2.png"
-
-
-def test_upload_missing_name(client):
-    r = client.post("/api/upload", data={"name": "  "}, files={"file": ("x.png", img_bytes("PNG"), "image/png")}, headers=J)
-    assert r.status_code == 400
-    assert "Wunschnamen" in r.json()["error"]
-
-
-def test_upload_missing_file(client):
-    r = client.post("/api/upload", data={"name": "x"}, headers=J)
-    assert r.status_code == 400
-
-
-def test_upload_not_image(client):
-    r = client.post("/api/upload", data={"name": "x"}, files={"file": ("x.txt", b"hallo", "text/plain")}, headers=J)
-    assert r.status_code == 422
-
-
-def test_upload_too_large(client, monkeypatch):
-    monkeypatch.setattr(main, "MAX_UPLOAD", 1000)
-    r = client.post("/api/upload", data={"name": "x"}, files={"file": ("x.png", b"0" * 5000, "image/png")}, headers=J)
-    assert r.status_code == 413
-
-
-def test_upload_html_fallback(client):
-    r = client.post("/api/upload", data={"name": "ohne js"}, files={"file": ("x.png", img_bytes("PNG"), "image/png")})
-    assert r.status_code == 200
-    assert "ohne js.png" in r.text
-
-
-def test_rate_limit(client, monkeypatch):
-    monkeypatch.setattr(main, "RATE_COUNT", 2)
-    codes = [client.post("/api/upload", data={"name": f"r{i}"}, files={"file": ("x.png", img_bytes("PNG"), "image/png")}, headers=J).status_code for i in range(3)]
-    assert codes == [200, 200, 429]
-
-
-def test_storage_down(client):
-    class Down:
-        def upload_unique(self, stem, data):
-            raise UploadError("weg")
-    main.app.state.share = Down()
-    r = client.post("/api/upload", data={"name": "x"}, files={"file": ("x.png", img_bytes("PNG"), "image/png")}, headers=J)
-    assert r.status_code == 502
-    assert "TOK" not in r.text

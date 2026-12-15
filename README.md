@@ -1,28 +1,55 @@
 # buttoc.c3re.de – Button Operation Center
 
-Upload-Seite für die Buttonmaschine des c3RE auf dem 40C3.
-Besucher:innen laden am Handy oder Laptop eine Grafik hoch und geben einen **Wunschnamen** an.
-Der Server wandelt das Bild in PNG um und legt es als `<Wunschname>.png` in einem Nextcloud-Ordner ab
-(öffentliche Freigabe auf cloud.c3re.de, Upload per WebDAV). Die Crew an der Maschine holt sich die
-Datei dort ab und setzt sie selbst in die Button-Vorlage.
+Button-Studio für die Buttonmaschine des c3RE auf dem 40C3 (59-mm-Buttons).
+Besucher:innen scannen am Stand einen QR-Code, wählen am Handy ein Bild, **schieben und zoomen es
+selbst in einen Button-Kreis** und schicken es mit einem **Wunschnamen** ab. Die Crew prüft die Motive
+unter `/admin`, gibt sie frei, legt Stückzahlen fest und lädt einen **A4-Druckbogen als PDF** im Raster
+der c3RE-Vorlage („Buttons 59mm template.svg“: 6 Plätze, Mittelpunkte x 55/155 mm, y 55/145/235 mm).
+Jedes Motiv landet zusätzlich als `<Wunschname>.png` (Kreis, außen transparent) in einem Nextcloud-Ordner.
 
 Design nach dem [40C3-Styleguide](https://events.ccc.de/congress/2026/infos/styleguide/) (CC0):
-Palette, Schriften Jersey 10 + Hack, Logo und Muster liegen unter `app/static/`.
+Palette, Schriften Jersey 10 + Hack, Muster unter `app/static/`; Kopf-Logo ist das c3RE-Logo.
 
-## Verhalten
+## Ablauf
 
-- **Formate:** JPG, PNG, HEIC/HEIF (iPhone), WebP, AVIF, GIF (erstes Bild), BMP, TIFF, SVG.
-- **Umwandlung:** EXIF-Drehung wird angewendet, Transparenz bleibt erhalten, CMYK → RGB,
-  längste Kante max. 4000 px, SVG wird auf 2400 px gerendert. Metadaten (GPS usw.) werden entfernt,
-  ein eingebettetes Farbprofil bleibt.
-- **Dateiname:** Wunschname wird bereinigt (Buchstaben inkl. Umlaute, Ziffern, Leerzeichen, `-_.()+!&,`,
-  max. 60 Zeichen; Pfadtrenner/Steuerzeichen werden zu `_`). Ist der Name belegt, wird `-2`, `-3` …
-  angehängt – **es wird nie eine vorhandene Datei überschrieben** (WebDAV `If-None-Match: *`).
-  Der endgültige Name wird nach dem Upload angezeigt.
-- **Grenzen:** 30 MB pro Datei, 110 MP, 40 Uploads je IP in 10 Minuten, 2 gleichzeitige Umwandlungen.
-- **SVG-Sicherheit:** cairosvg mit `unsafe=False`: keine XML-Entities, externe Verweise
-  (`file:`, `http:`, andere Dateien) werden nicht geladen, nur `data:`-URLs.
-- Ohne JavaScript funktioniert das Formular auch (klassischer POST, HTML-Antwort).
+1. **Bild wählen** → `POST /api/prepare`: Server liest das Bild (JPG, PNG, HEIC/HEIF, WebP, AVIF, GIF,
+   BMP, TIFF, SVG), wendet die EXIF-Drehung an, entfernt Metadaten, legt eine Arbeitskopie (max. 4000 px,
+   SVG auf 4000 px gerendert) und eine WebP-Vorschau an. Arbeitskopien verfallen nach 1 h.
+2. **Platzieren** (Canvas, `app/static/app.js`): Ziehen, Pinch mit zwei Fingern, Mausrad, Regler,
+   90°-Drehung. Gezeigt werden der Rand **Ø 70 mm** (Perforation, wird umgeklappt) und die sichtbare
+   Vorderseite **Ø 55 mm**. Das Bild **muss den äußeren Rand ganz füllen** (Zoom/Verschieben sind darauf
+   begrenzt, der Server prüft es nochmal). Transparente Bilder dürfen kleiner sein, der Rest wird mit
+   einer wählbaren Hintergrundfarbe gefüllt.
+3. **Schärfe:** effektive Auflösung über den Druckkreis. < 200 dpi wird abgelehnt (der Zoom lässt sich gar
+   nicht so weit aufziehen), 200–299 dpi Warnung, ab 300 dpi „scharf“. Hochskalierte oder verwackelte
+   Fotos erkennt das nicht – dafür schaut die Crew drauf.
+4. **Abschicken** → `POST /api/submit {token, name, crop{x,y,size}, rot, bg}`: Der Server schneidet aus der
+   Arbeitskopie in voller Auflösung zu (Ø 72 mm = 70 mm + 1 mm Beschnitt ringsum, 300–600 dpi),
+   prüft auf Hate-Symbole, speichert den Auftrag und legt das PNG in der Nextcloud ab
+   (Name belegt → `-2`, `-3` …, nie überschreiben).
+
+Koordinatenvertrag Browser ↔ Server: siehe Kopf von `app/crop.py`.
+
+## Admin (`/admin`)
+
+- Liste aller Motive mit Vorschau (Klick = volle Auflösung), Namenssuche, Filter Neu/Freigegeben.
+- **Freigeben**, **Stückzahl** (Standard 1), **Löschen** (lokal und in der Nextcloud).
+- **PDF erstellen:** alle freigegebenen Motive mit Stückzahl > 0, nacheinander auf die 6 Plätze, mehrere
+  Seiten nach Bedarf. Optional erster Platz (für angebrochene Bögen) und Versatz x/y in mm zum Justieren.
+  **Keine Linien oder Marken** – das Papier ist vorperforiert. Im PDF ist `PrintScaling=None` gesetzt;
+  trotzdem im Druckdialog **100 % / Tatsächliche Größe** wählen. Nach dem PDF gelten die Buttons als
+  gedruckt (Zähler), die Stückzahl steht wieder auf 0.
+- Ohne `ADMIN_PASSWORD` ist der Bereich offen (Testbetrieb). Mit Passwort: HTTP Basic Auth
+  (Benutzername egal). Ändernde Anfragen verlangen zusätzlich den Header `X-Buttoc-Admin: 1`.
+
+## Hate-Symbol-Erkennung (lokal)
+
+`models/hate-symbols.onnx` (YOLO11n) läuft mit onnxruntime im Container – **kein Bild verlässt den Server**.
+Trainiert mit `tools/hate_detector/train.py` auf dem Roboflow-Universe-Datensatz
+[„hate symbol“ von SeraCV](https://universe.roboflow.com/seracv/hate-symbol) (Version 3, **CC BY 4.0**).
+Erkannt werden alle Klassen des Datensatzes außer „Antifa“ (Vorgabe c3RE). Treffer werden im Admin
+markiert, nicht automatisch gelöscht; gedruckt wird nur, was die Crew freigegeben hat. Fehlt das Modell,
+zeigt der Admin „Prüfung aus“. Details und Messwerte: [models/README.md](models/README.md).
 
 ## Entwicklung
 
@@ -30,12 +57,14 @@ Palette, Schriften Jersey 10 + Hack, Logo und Muster liegen unter `app/static/`.
 uv venv -p 3.13 .venv && uv pip install -p .venv -r requirements-dev.txt
 # macOS: cairo per Homebrew, Pfad für cairocffi setzen
 DYLD_FALLBACK_LIBRARY_PATH=/opt/homebrew/lib .venv/bin/python -m pytest -q
-DYLD_FALLBACK_LIBRARY_PATH=/opt/homebrew/lib NC_SHARE_URL=https://cloud.example.org/s/TOKEN \
+DYLD_FALLBACK_LIBRARY_PATH=/opt/homebrew/lib DATA_DIR=/tmp/buttoc-data \
   .venv/bin/uvicorn app.main:app --port 8765
 ```
 
-Konfiguration per Umgebungsvariablen, siehe `.env.example` (`NC_SHARE_URL` ist Pflicht).
+Konfiguration per Umgebungsvariablen, siehe `.env.example`. Ohne `NC_SHARE_URL` läuft alles lokal,
+nur die Nextcloud-Kopie entfällt.
 
 ## Betrieb
 
-Läuft auf **wau02** hinter Traefik. Details, Deploy und Rückweg: [docs/SERVER.md](docs/SERVER.md).
+Läuft auf **wau02** hinter Traefik, Daten im Volume `./data`. Details, Deploy und Rückweg:
+[docs/SERVER.md](docs/SERVER.md).

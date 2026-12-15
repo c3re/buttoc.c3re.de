@@ -9,10 +9,15 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
 COPY app ./app
-RUN useradd --system --uid 10001 --no-create-home buttoc
+# Hate-Symbol-Modell (lokal, onnxruntime); fehlt es, läuft die App ohne Prüfung
+COPY models ./models
+RUN useradd --system --uid 10001 --no-create-home buttoc \
+ && mkdir -p /data && chown buttoc /data
 USER buttoc
 
-ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
+# /data: Aufträge (SQLite + PNG) und kurzlebige Arbeitskopien – als Volume einbinden
+ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 DATA_DIR=/data
+VOLUME /data
 EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
   CMD python -c "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=4).status == 200 else 1)"

@@ -1,51 +1,102 @@
-"""buttoc.c3re.de – Button Operation Center: Motive für die Buttonmaschine hochladen."""
+"""buttoc.c3re.de – Button Operation Center: Motive für die Buttonmaschine platzieren und drucken."""
 
-import html
+import io
 import logging
 import os
 import threading
 import time
 from collections import defaultdict, deque
+from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, File, Form, Request, UploadFile
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
+from fastapi import FastAPI, File, Request, UploadFile
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
+from PIL import Image
+from pydantic import BaseModel, Field, ValidationError
 
-from .convert import ConversionError, to_png
+from . import crop as C
+from .convert import ConversionError
+from .detect import Detector
 from .names import InvalidName, sanitize_name
 from .nextcloud import ShareClient, UploadError
+from .store import Store
 
 log = logging.getLogger("buttoc")
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 
 STATIC = Path(__file__).parent / "static"
+DATA_DIR = Path(os.environ.get("DATA_DIR", "/data"))
 MAX_UPLOAD_MB = int(os.environ.get("MAX_UPLOAD_MB", "30"))
 MAX_UPLOAD = MAX_UPLOAD_MB * 1024 * 1024
+MAX_JSON = 16 * 1024
 RATE_COUNT = int(os.environ.get("RATE_COUNT", "40"))  # Uploads pro IP ...
 RATE_WINDOW = int(os.environ.get("RATE_WINDOW", "600"))  # ... in so vielen Sekunden
-PARALLEL = int(os.environ.get("PARALLEL", "2"))  # gleichzeitige Konvertierungen
+PARALLEL = int(os.environ.get("PARALLEL", "2"))  # gleichzeitige Bildverarbeitungen
+WORK_TTL = 3600
 
 CSP = (
     "default-src 'self'; img-src 'self' blob: data:; style-src 'self'; script-src 'self'; "
     "font-src 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
 )
 
-app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+
+def _sweeper(stop: threading.Event):
+    while not stop.wait(300):
+        try:
+            n = get_store().sweep_work(WORK_TTL)
+            if n:
+                log.info("%d abgelaufene Arbeitskopien entfernt", n)
+        except Exception:
+            log.exception("Aufräumen fehlgeschlagen")
+
+
+@asynccontextmanager
+async def lifespan(_app):
+    stop = threading.Event()
+    try:
+        get_store().sweep_work(WORK_TTL)
+    except Exception:
+        log.exception("Ablage nicht nutzbar")
+    threading.Thread(target=_sweeper, args=(stop,), daemon=True).start()
+    get_detector()
+    yield
+    stop.set()
+
+
+app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
 _slots = threading.BoundedSemaphore(PARALLEL)
 _hits: dict[str, deque] = defaultdict(deque)
 _hits_lock = threading.Lock()
+_state_lock = threading.Lock()
 _last_sweep = 0.0
 
 
-def get_share() -> ShareClient:
+def get_share() -> ShareClient | None:
     share = getattr(app.state, "share", None)
-    if share is None:
+    if share is None and os.environ.get("NC_SHARE_URL"):
         share = ShareClient(os.environ["NC_SHARE_URL"], os.environ.get("NC_SHARE_PASSWORD", ""))
         app.state.share = share
     return share
+
+
+def get_store() -> Store:
+    with _state_lock:
+        store = getattr(app.state, "store", None)
+        if store is None:
+            store = app.state.store = Store(DATA_DIR)
+        return store
+
+
+def get_detector() -> Detector:
+    with _state_lock:
+        det = getattr(app.state, "detector", None)
+        if det is None:
+            path = os.environ.get("MODEL_PATH")
+            det = app.state.detector = Detector(Path(path)) if path else Detector()
+        return det
 
 
 def _client_ip(request: Request) -> str:
@@ -69,14 +120,19 @@ def _rate_ok(ip: str) -> bool:
         return True
 
 
+def error(status: int, message: str) -> JSONResponse:
+    return JSONResponse({"ok": False, "error": message}, status_code=status)
+
+
 @app.middleware("http")
 async def guard(request: Request, call_next):
-    if request.method == "POST" and request.url.path == "/api/upload":
+    if request.method in ("POST", "PATCH", "PUT"):
+        limit = MAX_UPLOAD + 64 * 1024 if request.url.path == "/api/prepare" else MAX_JSON
         length = request.headers.get("content-length")
         if length is None:
-            return _error(request, 411, "Größe der Anfrage fehlt / missing Content-Length")
-        if not length.isdigit() or int(length) > MAX_UPLOAD + 64 * 1024:
-            return _error(request, 413, f"Datei zu groß (max. {MAX_UPLOAD_MB} MB) / file too large (max {MAX_UPLOAD_MB} MB)")
+            return error(411, "Größe der Anfrage fehlt / missing Content-Length")
+        if not length.isdigit() or int(length) > limit:
+            return error(413, f"Datei zu groß (max. {MAX_UPLOAD_MB} MB) / file too large (max {MAX_UPLOAD_MB} MB)")
     response = await call_next(request)
     response.headers["Content-Security-Policy"] = CSP
     response.headers["X-Content-Type-Options"] = "nosniff"
@@ -86,27 +142,6 @@ async def guard(request: Request, call_next):
     return response
 
 
-def _wants_json(request: Request) -> bool:
-    return "application/json" in request.headers.get("accept", "")
-
-
-def _page(title: str, body: str, status: int) -> HTMLResponse:
-    return HTMLResponse(
-        f"""<!doctype html><html lang="de"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{html.escape(title)} · buttoc</title><link rel="stylesheet" href="/static/style.css"></head>
-<body><main class="wrap"><section class="box"><h2 class="box-title">{html.escape(title)}</h2>
-<div class="box-body">{body}<p><a class="btn" href="/">Zurück / back</a></p></div></section></main></body></html>""",
-        status_code=status,
-    )
-
-
-def _error(request: Request, status: int, message: str) -> Response:
-    if _wants_json(request):
-        return JSONResponse({"ok": False, "error": message}, status_code=status)
-    return _page("Fehler / Error", f"<p>{html.escape(message)}</p>", status)
-
-
 @app.get("/", include_in_schema=False)
 def index():
     return FileResponse(STATIC / "index.html", headers={"Cache-Control": "no-cache"})
@@ -114,44 +149,145 @@ def index():
 
 @app.get("/healthz", include_in_schema=False)
 def healthz():
-    return {"ok": True}
+    if not get_store().healthy():
+        return error(503, "Ablage nicht beschreibbar")
+    return {"ok": True, "detect": get_detector().enabled}
 
 
-@app.post("/api/upload")
-def upload(request: Request, name: str = Form(""), file: UploadFile | None = File(None)):
-    try:
-        stem = sanitize_name(name)
-    except InvalidName:
-        return _error(request, 400, "Bitte einen Wunschnamen angeben / please enter a name")
+# ---------- Schritt 1: Bild hochladen, Arbeitskopie + Vorschau ----------
+
+@app.post("/api/prepare")
+def prepare(request: Request, file: UploadFile | None = File(None)):
     if file is None or not file.filename:
-        return _error(request, 400, "Bitte eine Grafik auswählen / please choose an image")
+        return error(400, "Bitte eine Grafik auswählen / please choose an image")
     if not _rate_ok(_client_ip(request)):
-        return _error(request, 429, "Zu viele Uploads, bitte kurz warten / too many uploads, please wait a bit")
-
+        return error(429, "Zu viele Uploads, bitte kurz warten / too many uploads, please wait a bit")
     data = file.file.read(MAX_UPLOAD + 1)
     if len(data) > MAX_UPLOAD:
-        return _error(request, 413, f"Datei zu groß (max. {MAX_UPLOAD_MB} MB) / file too large (max {MAX_UPLOAD_MB} MB)")
-
+        return error(413, f"Datei zu groß (max. {MAX_UPLOAD_MB} MB) / file too large (max {MAX_UPLOAD_MB} MB)")
     if not _slots.acquire(timeout=90):
-        return _error(request, 503, "Gerade viel los, bitte nochmal versuchen / busy, please try again")
+        return error(503, "Gerade viel los, bitte nochmal versuchen / busy, please try again")
     try:
-        png = to_png(data)
+        img = C.load_working(data)
+        del data
+        preview, _ctype = C.preview_bytes(img)
+        store = get_store()
+        token = store.new_token()
+        meta = {"w": img.width, "h": img.height, "alpha": img.mode == "RGBA"}
+        store.put_work(token, img, preview, meta)
     except ConversionError as exc:
-        log.info("Konvertierung abgelehnt (%s, %d Bytes): %s", file.content_type, len(data), exc)
-        return _error(request, 422, str(exc))
+        log.info("Bild abgelehnt (%s): %s", file.content_type, exc)
+        return error(422, str(exc))
     except Exception:
-        log.exception("Konvertierung fehlgeschlagen")
-        return _error(request, 422, "Bild konnte nicht umgewandelt werden / could not convert image")
+        log.exception("Aufbereitung fehlgeschlagen")
+        return error(422, "Bild konnte nicht gelesen werden / could not read image")
     finally:
         _slots.release()
+    return {"ok": True, "token": token, **meta, "preview": f"/api/work/{token}/preview",
+            "min_dpi": C.MIN_DPI, "good_dpi": C.GOOD_DPI}
 
+
+@app.get("/api/work/{token}/preview")
+def work_preview(token: str):
+    p = get_store().work_preview(token)
+    if p is None:
+        return error(404, "Abgelaufen / expired")
+    return FileResponse(p, media_type="image/webp", headers={"Cache-Control": "private, max-age=3600"})
+
+
+# ---------- Schritt 2: Ausschnitt + Name absenden ----------
+
+class CropIn(BaseModel):
+    x: float
+    y: float
+    size: float
+
+
+class SubmitIn(BaseModel):
+    token: str = Field(max_length=64)
+    name: str = Field(default="", max_length=200)
+    crop: CropIn
+    rot: int = 0
+    bg: str = Field(default="#ffffff", max_length=7)
+
+
+def _png(img: Image.Image, **kw) -> bytes:
+    buf = io.BytesIO()
+    img.save(buf, **kw)
+    return buf.getvalue()
+
+
+@app.post("/api/submit")
+async def submit(request: Request):
     try:
-        stored = get_share().upload_unique(stem, png)
-    except UploadError as exc:
-        log.error("Upload in die Nextcloud fehlgeschlagen: %s", exc)
-        return _error(request, 502, "Ablage gerade nicht erreichbar, bitte später nochmal / storage unavailable, please retry later")
+        body = SubmitIn.model_validate_json(await request.body())
+    except ValidationError:
+        return error(400, "Ungültige Anfrage / invalid request")
+    return _submit(request, body)
 
-    log.info("gespeichert: %s (%d -> %d Bytes)", stored, len(data), len(png))
-    if _wants_json(request):
-        return {"ok": True, "filename": stored}
-    return _page("Angekommen! / Received!", f"<p>Gespeichert als / saved as <code>{html.escape(stored)}</code></p>", 200)
+
+def _submit(request: Request, body: SubmitIn):
+    try:
+        stem = sanitize_name(body.name)
+    except InvalidName:
+        return error(400, "Bitte einen Wunschnamen angeben / please enter a name")
+    if not _rate_ok(_client_ip(request)):
+        return error(429, "Zu viele Uploads, bitte kurz warten / too many uploads, please wait a bit")
+    store = get_store()
+    meta = store.work_meta(body.token)
+    if meta is None:
+        return error(410, "Sitzung abgelaufen, bitte das Bild nochmal wählen / session expired, please choose the image again")
+    crop = C.Crop(body.crop.x, body.crop.y, body.crop.size, body.rot)
+    try:
+        dpi = C.validate(meta["w"], meta["h"], crop, meta["alpha"])
+        bg = C.parse_color(body.bg)
+    except C.CropError as exc:
+        return error(422, str(exc))
+
+    if not _slots.acquire(timeout=90):
+        return error(503, "Gerade viel los, bitte nochmal versuchen / busy, please try again")
+    try:
+        img = store.get_work(body.token)
+        if img is None:
+            return error(410, "Sitzung abgelaufen, bitte das Bild nochmal wählen / session expired, please choose the image again")
+        square = C.render(img, crop, bg)
+        del img
+        sharp = C.sharpness(square)
+        flags = get_detector().detect(square)
+        out_dpi = C.dpi_for(square.width)
+        png = _png(square, format="PNG", compress_level=6, dpi=(out_dpi, out_dpi))
+        thumb = square.copy()
+        thumb.thumbnail((360, 360), Image.Resampling.LANCZOS)
+        thumb_bytes = _png(thumb, format="WEBP", quality=85)
+        circle = C.circle_png(square)
+        del square
+        job = store.add_job(stem, png, thumb_bytes, dpi, sharp, flags)
+    except Exception:
+        log.exception("Zuschnitt fehlgeschlagen")
+        return error(500, "Zuschnitt fehlgeschlagen, bitte nochmal versuchen / processing failed, please retry")
+    finally:
+        _slots.release()
+    store.drop_work(body.token)
+
+    filename = _to_cloud(store, job.id, stem, circle)
+    log.info("Auftrag %d: %s (%.0f dpi, Schärfe %.0f, Treffer %s, Cloud %s)",
+             job.id, stem, dpi, sharp, [f["label"] for f in flags] or "-", filename or "fehlt")
+    return {"ok": True, "name": stem, "filename": filename or f"{stem}.png", "dpi": round(dpi)}
+
+
+def _to_cloud(store: Store, job_id: int, stem: str, circle: bytes) -> str | None:
+    share = get_share()
+    if share is None:
+        return None
+    try:
+        name = share.upload_unique(stem, circle)
+    except UploadError as exc:
+        log.error("Nextcloud-Ablage für Auftrag %d fehlgeschlagen: %s", job_id, exc)
+        return None
+    store.update_job(job_id, cloud=name)
+    return name
+
+
+from . import admin  # noqa: E402  (Routen registrieren sich an app)
+
+__all__ = ["app", "admin"]
