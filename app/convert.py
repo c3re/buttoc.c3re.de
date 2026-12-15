@@ -20,8 +20,9 @@ MAX_EDGE = 4000  # längste Kante im Ergebnis; für einen Button mehr als genug
 SVG_TARGET_EDGE = 2400
 MAX_SVG_BYTES = 5 * 1024 * 1024
 # Harte Zeitgrenze fürs SVG-Rendern (eigener Prozess): verschachtelte <use> machen aus wenigen KB
-# Hunderttausende Zeichenbefehle und blockierten sonst einen Verarbeitungsplatz 10–20 s (Prüfung 15.12.2026).
-SVG_TIMEOUT = float(os.environ.get("SVG_TIMEOUT", "5"))
+# Hunderttausende Zeichenbefehle und blockierten sonst einen Verarbeitungsplatz (Mac 16 s, wau02 ~7× langsamer;
+# Prüfung 15.12.2026). Ein einfaches SVG braucht auf wau02 bei 4000 px schon ~2,7 s – daher 10 s, nicht weniger.
+SVG_TIMEOUT = float(os.environ.get("SVG_TIMEOUT", "10"))
 _ROOT = Path(__file__).resolve().parent.parent
 _CHILD = "import sys; sys.path.insert(0, sys.argv[1]); from app.svgrender import main; main()"
 # Nur was der Kindprozess zum Rendern braucht – keine Geheimnisse (NC_SHARE_URL, ADMIN_PASSWORD) weitergeben.

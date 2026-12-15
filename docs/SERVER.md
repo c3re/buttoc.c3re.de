@@ -104,3 +104,10 @@ Traefik oder anderen Compose-Dateien).
   im Image und im Code, neu gebaut; Startlog ohne `telemetry_1ds`.
   Abnahme von außen: Upload 635 dpi + 106 dpi (angenommen, Badge „niedrige Auflösung“), Nextcloud-Kopie,
   Freigabe, PDF, Löschen inkl. Nextcloud ok, `detect: true`.
+- **2026-12-15, SVG-Zeitgrenze + Modell mit 11 Klassen** (Commit dd7e066, eine sudo-Sitzung): neu gebaut, healthy,
+  „Erkennung aktiv: 11 Klassen“, keine Telemetrie-Zeile. Im Container: normales SVG 1,5 s (2400 px), präpariertes
+  SVG nach 5,0 s abgelehnt. Abnahme von außen ok (635 dpi, 106 dpi, SVG, PDF, Löschen inkl. Nextcloud).
+  wau02 rendert SVGs ~7× langsamer als ein aktueller Mac (4000-px-Arbeitskopie ~2,7 s), deshalb `SVG_TIMEOUT`
+  danach von 5 auf 10 s angehoben – kommt mit dem nächtlichen Updater, keine weitere sudo-Sitzung.
+- Sicherheits-Schnellprüfung 15.12.: offen bleibt `ADMIN_PASSWORD` (vor dem Congress setzen) und die Bestätigung,
+  dass Traefik `X-Forwarded-For` von außen verwirft (Rate-Limit/Admin-Sperre hängen daran).
