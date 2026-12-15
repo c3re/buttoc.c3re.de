@@ -196,7 +196,7 @@ def prepare(request: Request, file: UploadFile | None = File(None)):
     finally:
         _slots.release()
     return {"ok": True, "token": token, **meta, "preview": f"/api/work/{token}/preview",
-            "min_dpi": C.MIN_DPI, "good_dpi": C.GOOD_DPI}
+            "min_dpi": C.MIN_DPI, "good_dpi": C.GOOD_DPI, "min_crop_px": C.MIN_CROP_PX}
 
 
 @app.get("/api/work/{token}/preview")

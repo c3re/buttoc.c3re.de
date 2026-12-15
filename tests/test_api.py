@@ -148,8 +148,24 @@ def test_submit_unknown_token(client):
     assert r.status_code == 410 and "abgelaufen" in r.json()["error"]
 
 
+def test_submit_low_dpi_allowed(client):
+    """Niedrige Auflösung wird nicht mehr abgelehnt: der Editor warnt, der Admin sieht die dpi."""
+    tok = prepare(client).json()["token"]
+    r = submit(client, tok, name="unscharf", crop=(0, 0, 300))
+    assert r.status_code == 200, r.text
+    assert r.json()["dpi"] == 106
+    job = main.app.state.store.list_jobs()[0]
+    assert job.dpi == pytest.approx(105.8, abs=0.1)
+    assert Image.open(main.app.state.store.png_path(job.id)).size == (850, 850)  # hochskaliert auf 300 dpi
+
+
+def test_prepare_reports_limits(client):
+    j = prepare(client).json()
+    assert (j["min_dpi"], j["good_dpi"], j["min_crop_px"]) == (200, 300, 64)
+
+
 @pytest.mark.parametrize("crop,rot,msg", [
-    ((0, 0, 500), 0, "unscharf"),
+    ((0, 0, 40), 0, "Ausschnitt zu klein"),
     ((500, 0, 800), 0, "äußeren Rand"),
     ((0, 0, 800), 45, "Drehung"),
 ])

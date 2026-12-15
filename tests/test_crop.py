@@ -37,9 +37,26 @@ def test_validate_outside(crop):
         C.validate(1200, 800, crop, False)
 
 
-def test_validate_low_dpi():
-    with pytest.raises(C.CropError, match="unscharf"):
-        C.validate(1200, 800, C.Crop(0, 0, 500), False)
+def test_validate_low_dpi_is_allowed():
+    # Unter MIN_DPI nur Warnung im Editor, keine Ablehnung
+    assert C.validate(1200, 800, C.Crop(0, 0, 500), False) == pytest.approx(176.4, abs=0.5)
+    assert C.validate(1200, 800, C.Crop(0, 0, 64), False) == pytest.approx(22.6, abs=0.5)
+
+
+def test_validate_degenerate_crop():
+    with pytest.raises(C.CropError, match="Ausschnitt zu klein"):
+        C.validate(1200, 800, C.Crop(0, 0, 40), False)
+    with pytest.raises(C.CropError, match="Ausschnitt zu klein"):
+        C.validate(1000, 1000, C.Crop(500, 500, 10), True)
+
+
+@pytest.mark.parametrize("w,h,alpha", [(40, 40, False), (30, 50, False), (1000, 50, True)])
+def test_tiny_images_allowed_at_full_size(w, h, alpha):
+    # Bilder kleiner als MIN_CROP_PX: der Ausschnitt in Bildgröße (kurze Seite) bleibt erlaubt
+    side = min(w, h)
+    C.validate(w, h, C.Crop(0, 0, side), alpha)
+    with pytest.raises(C.CropError, match="Ausschnitt zu klein"):
+        C.validate(w, h, C.Crop(0, 0, side * 0.5), alpha)
 
 
 @pytest.mark.parametrize("crop", [C.Crop(0, 0, 700, 45), C.Crop(float("nan"), 0, 700), C.Crop(0, 0, -1)])

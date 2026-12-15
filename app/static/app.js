@@ -17,8 +17,11 @@
 
   const stage = $("stage"), ctx = stage.getContext("2d");
   const zoom = $("zoom"), quality = $("quality"), nameInput = $("name"), submitBtn = $("submit");
+  const qDpi = $("q-dpi"), qLabel = $("q-label"), qText = $("q-text"), qFill = $("q-fill");
+  const lowNote = $("low-res-note"), lowNoteDpi = $("low-res-dpi"), submitLabel = $("submit-label");
+  const METER_MAX = 450; // dpi am rechten Ende des Balkens
 
-  let work = null;      // {token, w, h, alpha, min_dpi, good_dpi, preview}
+  let work = null;      // {token, w, h, alpha, min_dpi, good_dpi, min_crop_px, preview}
   let img = null;       // Vorschaubild
   let st = null;        // {rot, s, ox, oy, bg}
   let S = 0;            // Bühnengröße (CSS-Pixel)
@@ -29,13 +32,12 @@
   const rotW = () => (st.rot % 2 ? work.h : work.w);
   const rotH = () => (st.rot % 2 ? work.w : work.h);
   const dpiFor = (sizePx) => sizePx / (BLEED / 25.4);
-  const minSizePx = () => work.min_dpi * BLEED / 25.4;
-
   function scaleLimits() {
     const cover = D() / Math.min(rotW(), rotH());
     const min = work.alpha ? D() * MIN_ALPHA_FILL / Math.max(rotW(), rotH()) : cover;
-    const sharpMax = D() / minSizePx(); // weiter hinein wäre zu unscharf
-    const max = Math.max(cover, Math.min(sharpMax, cover * 12));
+    // Hineinzoomen bis 12-fach, aber der Ausschnitt bleibt ≥ min_crop_px (Server prüft dasselbe).
+    // Niedrige Auflösung sperrt nicht mehr, sie wird nur deutlich angezeigt.
+    const max = Math.max(cover, Math.min(cover * 12, D() / (work.min_crop_px || 64)));
     return { min: Math.min(min, max), max, cover };
   }
 
@@ -133,18 +135,41 @@
     const lim = scaleLimits();
     zoom.disabled = lim.max <= lim.min * 1.001;
     zoom.value = zoom.disabled ? 0 : Math.round(1000 * Math.log(st.s / lim.min) / Math.log(lim.max / lim.min));
-    const dpi = Math.round(dpiFor(crop().size));
-    let cls, text;
+    showQuality(Math.round(dpiFor(crop().size)), st.s > lim.min * 1.02);
+    submitBtn.disabled = busy;
+  }
+
+  /* Auflösung groß unter dem Kreis; unter min_dpi zusätzlich Warnung am Absenden-Knopf. */
+  function showQuality(dpi, zoomedIn) {
+    let cls, label, text;
     if (dpi >= work.good_dpi) {
-      cls = "ok"; text = `✓ Scharf (${dpi} dpi) <span class="en">sharp</span>`;
+      cls = "ok"; label = "✓ Scharf";
+      text = `Passt gut für den Druck. <span class="en">sharp – good for printing</span>`;
     } else if (dpi >= work.min_dpi) {
-      cls = "warn"; text = `◐ Geht noch (${dpi} dpi) – ein größeres Bild wäre schärfer <span class="en">ok – a bigger image would be sharper</span>`;
+      cls = "warn"; label = "◐ Geht noch";
+      text = `Druckt etwas weich, ein größeres Bild wäre schärfer. <span class="en">a bit soft – a bigger image would be sharper</span>`;
     } else {
-      cls = "bad"; text = `✗ Zu unscharf (${dpi} dpi): Das Bild ist zu klein für einen Button, bitte ein größeres wählen. <span class="en">too blurry – the image is too small, please choose a bigger one</span>`;
+      cls = "bad"; label = "⚠ Niedrige Auflösung";
+      const de = dpi < 100 ? "Der Button wird sehr wahrscheinlich pixelig." : "Der Button wird vermutlich unscharf.";
+      const en = dpi < 100 ? "will very likely look pixelated" : "will probably look blurry";
+      text = zoomedIn
+        ? `${de} Weniger hineinzoomen, ein größeres Bild wählen – oder trotzdem abschicken. <span class="en">${en} – zoom out, pick a bigger image, or send anyway</span>`
+        : `${de} Ein größeres Bild wäre besser – du kannst aber trotzdem abschicken. <span class="en">${en} – a bigger image would be better, but you can send anyway</span>`;
     }
     quality.className = "quality " + cls;
-    quality.innerHTML = text;
-    submitBtn.disabled = busy || cls === "bad";
+    qText.className = "q-text " + cls;
+    qDpi.textContent = dpi;
+    if (qLabel.textContent !== label) qLabel.textContent = label; // nur bei Wechsel vorlesen lassen
+    const key = `${cls}|${dpi < 100}|${zoomedIn}`;
+    if (qText.dataset.key !== key) { qText.innerHTML = text; qText.dataset.key = key; }
+    qFill.style.width = Math.min(100, dpi / METER_MAX * 100) + "%";
+    const low = cls === "bad";
+    lowNote.hidden = !low;
+    lowNoteDpi.textContent = dpi;
+    submitBtn.classList.toggle("btn-warn", low);
+    submitLabel.innerHTML = low
+      ? `Trotzdem abschicken <span class="en-inline">/ send anyway</span>`
+      : `Abschicken <span class="en-inline">/ send</span>`;
   }
 
   // ---------- Gesten: ziehen, zwei Finger zoomen, Mausrad, Tastatur ----------

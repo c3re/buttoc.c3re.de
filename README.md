@@ -20,9 +20,11 @@ Palette, Schriften Jersey 10 + Hack, Muster unter `app/static/`; Kopf-Logo ist d
    Vorderseite **Ø 55 mm**. Das Bild **muss den äußeren Rand ganz füllen** (Zoom/Verschieben sind darauf
    begrenzt, der Server prüft es nochmal). Transparente Bilder dürfen kleiner sein, der Rest wird mit
    einer wählbaren Hintergrundfarbe gefüllt.
-3. **Schärfe:** effektive Auflösung über den Druckkreis. < 200 dpi wird abgelehnt (der Zoom lässt sich gar
-   nicht so weit aufziehen), 200–299 dpi Warnung, ab 300 dpi „scharf“. Hochskalierte oder verwackelte
-   Fotos erkennt das nicht – dafür schaut die Crew drauf.
+3. **Schärfe:** effektive Auflösung über den Druckkreis, groß unter dem Kreis angezeigt (Zahl + Balken).
+   Ab 300 dpi „scharf“, 200–299 dpi „geht noch“, unter 200 dpi deutliche Warnung („niedrige Auflösung“,
+   Knopf „Trotzdem abschicken“) – **abschicken bleibt immer möglich**, der Admin markiert solche Motive.
+   Technische Untergrenze ist nur ein Ausschnitt von 64 px (bzw. das ganze Bild, wenn es kleiner ist).
+   Hochskalierte oder verwackelte Fotos erkennt das nicht – dafür schaut die Crew drauf.
 4. **Abschicken** → `POST /api/submit {token, name, crop{x,y,size}, rot, bg}`: Der Server schneidet aus der
    Arbeitskopie in voller Auflösung zu (Ø 72 mm = 70 mm + 1 mm Beschnitt ringsum, 300–600 dpi),
    prüft auf Hate-Symbole, speichert den Auftrag und legt das PNG in der Nextcloud ab
@@ -47,7 +49,8 @@ Koordinatenvertrag Browser ↔ Server: siehe Kopf von `app/crop.py`.
 `models/hate-symbols.onnx` (YOLO11n) läuft mit onnxruntime im Container – **kein Bild verlässt den Server**.
 Trainiert mit `tools/hate_detector/train.py` auf dem Roboflow-Universe-Datensatz
 [„hate symbol“ von SeraCV](https://universe.roboflow.com/seracv/hate-symbol) (Version 3, **CC BY 4.0**).
-Erkannt werden alle Klassen des Datensatzes außer „Antifa“ (Vorgabe c3RE). Treffer werden im Admin
+Gemeldet werden alle Klassen des Datensatzes außer „Antifa“ (Vorgabe c3RE: wird mitgelernt, aber nie
+gemeldet); im aktuellen Modell fehlt noch „wolfsangel“. Treffer werden im Admin
 markiert, nicht automatisch gelöscht; gedruckt wird nur, was die Crew freigegeben hat. Fehlt das Modell,
 zeigt der Admin „Prüfung aus“. Details und Messwerte: [models/README.md](models/README.md).
 

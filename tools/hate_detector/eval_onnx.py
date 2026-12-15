@@ -1,10 +1,12 @@
 """Prüft das exportierte ONNX-Modell genau so, wie die App es benutzt (app.detect.Detector).
 
-Bildweise Auswertung auf dem Test-/Val-Split: Treffer = vorhergesagte Klassen ∩ echte Klassen.
-Damit fallen Fehler in Vorverarbeitung (Größe, RGB-Reihenfolge, Normierung) oder beim Lesen der
-Klassennamen auf, die die ultralytics-Metriken nicht sehen.
+Bildweise Auswertung auf dem Test-/Val-Split: Treffer = vorhergesagte Klassen ∩ echte Klassen,
+verglichen **nach Namen** gegen die Labels des Original-Datensatzes (data/hate-symbol-v3). Damit fallen
+Fehler in Vorverarbeitung oder bei den Klassennamen auf, die die ultralytics-Metriken nicht sehen
+(15.12.2026: so wurde entdeckt, dass das erste Modell verschobene Namen trug und Antifa gemeldet hätte).
+Klassen in detect.IGNORED (Antifa) zählen nicht als Symbol: Bilder nur mit Antifa dürfen nicht markiert werden.
 
-    ../../.venv/bin/python eval_onnx.py data/prepared [--split test] [--conf 0.35]
+    .venv/bin/python -I eval_onnx.py data/hate-symbol-v3 [--split test] [--conf 0.35]
 """
 
 import argparse
@@ -31,9 +33,16 @@ def main():
     detect.CONF = args.conf
 
     names = yaml.safe_load((args.data / "data.yaml").read_text())["names"]
+    if isinstance(names, dict):
+        names = [names[i] for i in sorted(names)]
     det = detect.Detector(args.model)
     assert det.enabled, "Modell nicht geladen"
-    assert det.names == names, f"Klassennamen weichen ab: {det.names} != {names}"
+    unknown = set(det.names) - set(names)
+    assert not unknown, f"Modell kennt Klassen, die der Datensatz nicht hat: {unknown}"
+    print("Modellklassen:", ", ".join(det.names))
+    missing = [n for n in names if n not in det.names and n.lower() not in detect.IGNORED]
+    if missing:
+        print("Fehlen im Modell:", ", ".join(missing))
 
     split = {"val": "valid"}.get(args.split, args.split)
     tp, fp, fn = Counter(), Counter(), Counter()
@@ -41,6 +50,7 @@ def main():
     for img_path in sorted((args.data / split / "images").iterdir()):
         lab = args.data / split / "labels" / (img_path.stem + ".txt")
         truth = {names[int(line.split()[0])] for line in lab.read_text().splitlines() if line.strip()} if lab.exists() else set()
+        truth = {t for t in truth if t.lower() not in detect.IGNORED}
         with Image.open(img_path) as im:
             found = {d["label"] for d in detect.postprocess(_raw(det, im), det.names, conf=args.conf)}
         for c in truth & found:
@@ -61,6 +71,8 @@ def main():
           f"({imgs_hit / max(1, imgs_with):.0%})")
     print(f"Bilder ohne Symbol (z. B. nur Antifa): {imgs_empty}, davon fälschlich markiert: {imgs_empty_fp}")
     for c in names:
+        if c.lower() in detect.IGNORED:
+            continue
         if tp[c] + fn[c] + fp[c]:
             r = tp[c] / max(1, tp[c] + fn[c])
             print(f"  {c:18s} erkannt {tp[c]:3d}/{tp[c] + fn[c]:3d} ({r:.0%})  Fehlalarme {fp[c]}")

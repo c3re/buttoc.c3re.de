@@ -10,6 +10,10 @@
 
 **Spec:** `docs/superpowers/specs/2026-12-15-button-studio-design.md`
 
+> **Nachtrag 15.12.2026:** Niedrige Auflösung (< 200 dpi) wird nicht mehr abgelehnt, sondern nur deutlich
+> gewarnt („Trotzdem abschicken“). Wo dieser Plan von Ablehnung/422/gesperrtem Absenden unter 200 dpi
+> spricht, gilt das nicht mehr; maßgeblich sind Spec, README und `app/crop.py`.
+
 ## Global Constraints
 
 - Nichts nach außen: keine externen Dienste/Requests zur Laufzeit außer der eigenen Nextcloud.

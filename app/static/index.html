@@ -51,6 +51,18 @@
           <canvas id="stage" class="stage" tabindex="0" role="img"
                   aria-label="Button-Vorschau. Ziehen verschiebt, zwei Finger oder Mausrad zoomen, Pfeiltasten verschieben, Plus und Minus zoomen."></canvas>
         </div>
+
+        <div id="quality" class="quality">
+          <div class="q-head">
+            <span class="q-num"><span id="q-dpi" class="q-dpi">–</span><span class="q-unit">dpi</span></span>
+            <span id="q-label" class="q-label" aria-live="polite"></span>
+          </div>
+          <div class="q-meter" aria-hidden="true">
+            <i id="q-fill" class="q-fill"></i>
+            <b class="q-mark q-m200"><span>200</span></b>
+            <b class="q-mark q-m300"><span>300</span></b>
+          </div>
+        </div>
         <ul class="legend">
           <li><i class="lg-solid"></i>Rand – wird um den Button geklappt <span class="en">edge – wraps around the button</span></li>
           <li><i class="lg-dash"></i>sichtbare Vorderseite <span class="en">visible front</span></li>
@@ -69,7 +81,7 @@
           </div>
         </div>
 
-        <p id="quality" class="quality" aria-live="polite"></p>
+        <p id="q-text" class="q-text"></p>
 
         <h3 class="sub">3 · Name <span class="en-inline">/ name</span></h3>
         <label class="field" for="name">
@@ -79,7 +91,12 @@
             <span class="en">The crew finds your button by this name.</span></span>
         </label>
 
-        <button id="submit" class="btn" type="button">Abschicken <span class="en-inline">/ send</span></button>
+        <p id="low-res-note" class="low-res-note" role="note" hidden>
+          <strong>⚠ Nur <span id="low-res-dpi"></span> dpi</strong> – dein Button wird wahrscheinlich nicht scharf.
+          Du kannst ihn trotzdem abschicken.
+          <span class="en">Low resolution – your button will probably not be sharp. You can still send it.</span>
+        </p>
+        <button id="submit" class="btn" type="button"><span id="submit-label">Abschicken <span class="en-inline">/ send</span></span></button>
         <p id="place-status" class="status" role="status" aria-live="polite"></p>
         <button id="other" class="link" type="button">anderes Bild wählen <span class="en-inline">/ other image</span></button>
       </div>

@@ -15,33 +15,27 @@ from pathlib import Path
 
 import yaml
 
-DROP = {"Antifa"}
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent
 
+# Trainiert wird auf ALLEN Klassen des Datensatzes, auch „Antifa“: das Modell lernt so, Antifa-Logos von
+# anderen Zeichen zu unterscheiden, und die App verwirft die Klasse (app/detect.py IGNORED).
+# Früher wurde Antifa hier herausgefiltert und umnummeriert – mit einem Symlink auf den Bilderordner. Ultralytics
+# löst den Symlink auf und liest dann die ORIGINAL-Labels: das Modell trug verschobene Namen (Antifa hieß
+# „black_sun“) und die letzte Klasse fehlte. Deshalb: keine Umnummerierung, keine Symlinks.
+
 
 def prepare(src: Path, dst: Path) -> list[str]:
+    """Schreibt nur eine data.yaml mit absolutem Pfad auf den unveränderten Datensatz."""
     cfg = yaml.safe_load((src / "data.yaml").read_text())
-    names = list(cfg["names"])
-    keep = [n for n in names if n not in DROP]
-    remap = {i: keep.index(n) for i, n in enumerate(names) if n not in DROP}
-    if dst.exists():
-        shutil.rmtree(dst)
-    for split in ("train", "valid", "test"):
-        (dst / split / "labels").mkdir(parents=True)
-        (dst / split / "images").symlink_to((src / split / "images").resolve())
-        for lab in (src / split / "labels").glob("*.txt"):
-            lines = []
-            for line in lab.read_text().splitlines():
-                parts = line.split()
-                if parts and int(parts[0]) in remap:
-                    lines.append(" ".join([str(remap[int(parts[0])])] + parts[1:]))
-            (dst / split / "labels" / lab.name).write_text("\n".join(lines) + ("\n" if lines else ""))
+    names = cfg["names"]
+    names = [names[i] for i in sorted(names)] if isinstance(names, dict) else list(names)
+    dst.mkdir(parents=True, exist_ok=True)
     (dst / "data.yaml").write_text(yaml.safe_dump({
-        "path": str(dst), "train": "train/images", "val": "valid/images", "test": "test/images",
-        "nc": len(keep), "names": keep,
+        "path": str(src), "train": "train/images", "val": "valid/images", "test": "test/images",
+        "nc": len(names), "names": names,
     }, allow_unicode=True))
-    return keep
+    return names
 
 
 def main():
@@ -74,13 +68,14 @@ def main():
         m = best.val(data=str(prepared / "data.yaml"), split=split, imgsz=args.imgsz, device=args.device,
                      project=str(HERE / "runs"), name=f"eval-{split}", exist_ok=True)
         print(f"[{split}] mAP50={m.box.map50:.3f} mAP50-95={m.box.map:.3f} P={m.box.mp:.3f} R={m.box.mr:.3f}")
-        for i, n in enumerate(names):
-            if i < len(m.box.ap50):
-                print(f"   {n:18s} AP50={m.box.ap50[i]:.3f}")
-    onnx_path = Path(best.export(format="onnx", imgsz=args.imgsz, opset=17, simplify=True, dynamic=False))
+        for i, c in enumerate(m.box.ap_class_index):  # ap50 ist nach ap_class_index sortiert, nicht nach names
+            print(f"   {names[int(c)]:18s} AP50={m.box.ap50[i]:.3f}")
+    # Export auf der CPU: MPS stürzte hier einmal ab (MTLCompilerService weg)
+    onnx_path = Path(best.export(format="onnx", imgsz=args.imgsz, opset=17, simplify=True, dynamic=False, device="cpu"))
     args.out.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy(onnx_path, args.out)
     print("exportiert:", args.out, args.out.stat().st_size // 1024, "KB")
+    print("Jetzt wie in der App prüfen: .venv/bin/python -I eval_onnx.py", args.data, "--split test --model", args.out)
 
 
 if __name__ == "__main__":

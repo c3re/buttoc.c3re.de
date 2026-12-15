@@ -40,7 +40,9 @@ class Store:
         self.jobs = self.root / "jobs"
         self.work.mkdir(parents=True, exist_ok=True)
         self.jobs.mkdir(parents=True, exist_ok=True)
-        self._lock = threading.Lock()
+        # Eine Verbindung für alle Threads (Threadpool von FastAPI): JEDER Zugriff, auch lesend, unter der Sperre –
+        # sonst bricht sqlite3 bei parallelen Anfragen mit „bad parameter or other API misuse“ ab.
+        self._lock = threading.RLock()
         self._db = sqlite3.connect(self.root / "buttoc.db", check_same_thread=False, isolation_level=None)
         self._db.row_factory = sqlite3.Row
         self._db.execute("PRAGMA journal_mode=WAL")
@@ -133,11 +135,14 @@ class Store:
         return self.jobs / f"{int(jid)}.thumb.webp"
 
     def get_job(self, jid: int) -> Job | None:
-        r = self._db.execute("SELECT * FROM jobs WHERE id = ?", (int(jid),)).fetchone()
+        with self._lock:
+            r = self._db.execute("SELECT * FROM jobs WHERE id = ?", (int(jid),)).fetchone()
         return self._row(r) if r else None
 
     def list_jobs(self) -> list[Job]:
-        return [self._row(r) for r in self._db.execute("SELECT * FROM jobs ORDER BY id DESC")]
+        with self._lock:
+            rows = self._db.execute("SELECT * FROM jobs ORDER BY id DESC").fetchall()
+        return [self._row(r) for r in rows]
 
     def update_job(self, jid: int, status: str | None = None, copies: int | None = None,
                    cloud: str | None = None) -> Job | None:
@@ -173,7 +178,8 @@ class Store:
             probe = self.root / ".probe"
             probe.write_bytes(b"1")
             probe.unlink()
-            self._db.execute("SELECT 1").fetchone()
+            with self._lock:
+                self._db.execute("SELECT 1").fetchone()
             return True
         except (OSError, sqlite3.Error):
             return False

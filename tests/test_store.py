@@ -61,3 +61,36 @@ def test_healthy(store, tmp_path):
         assert not store.healthy()
     finally:
         os.chmod(tmp_path, 0o700)
+
+
+def test_concurrent_reads_and_writes(tmp_path):
+    """Die Admin-Seite lädt viele Vorschaubilder parallel (Threadpool): gemeinsame SQLite-Verbindung
+    darf dabei nicht mit „bad parameter or other API misuse“ abbrechen."""
+    import threading
+
+    s = Store(tmp_path)
+    ids = [s.add_job(f"j{i}", b"png", b"thumb", 300, 100, []).id for i in range(20)]
+    errors = []
+
+    def reader():
+        try:
+            for _ in range(60):
+                for jid in ids:
+                    s.get_job(jid)
+                s.list_jobs()
+        except Exception as exc:  # noqa: BLE001 - genau das soll nicht passieren
+            errors.append(exc)
+
+    def writer():
+        try:
+            for n in range(200):
+                s.update_job(ids[n % len(ids)], copies=n % 5)
+        except Exception as exc:  # noqa: BLE001
+            errors.append(exc)
+
+    threads = [threading.Thread(target=reader) for _ in range(8)] + [threading.Thread(target=writer) for _ in range(2)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert errors == []

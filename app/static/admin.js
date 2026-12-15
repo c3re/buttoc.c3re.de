@@ -80,7 +80,10 @@
       el.querySelector(".job-meta").textContent = `#${j.id} · ${fmtTime(j.created)} · gedruckt: ${j.printed}`;
       const b = el.querySelector(".badges");
       for (const f of j.flags) b.appendChild(badge(`⚠ ${LABELS[f.label] || f.label} ${Math.round(f.score * 100)} %`, "danger"));
-      b.appendChild(badge(`${Math.round(j.dpi)} dpi`, j.dpi >= 300 ? "" : "warn"));
+      const dpi = Math.round(j.dpi); // wie im Editor: erst runden, dann einstufen
+      b.appendChild(dpi >= 200
+        ? badge(`${dpi} dpi`, dpi >= 300 ? "" : "warn")
+        : badge(`${dpi} dpi · niedrige Auflösung`, "low"));
       if (!j.cloud) b.appendChild(badge("nicht in Nextcloud", "warn"));
       const approve = el.querySelector(".approve");
       approve.textContent = j.status === "approved" ? "✓ Freigegeben" : "Freigeben";

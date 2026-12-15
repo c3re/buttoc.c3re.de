@@ -15,8 +15,9 @@ mussten von Hand passieren.
 - Upload-Seite zeigt **einen** Button-Kreis. Das Bild wird mit den Fingern (Pinch/Drag) bzw. Maus
   (Rad/Drag, Zoom-Regler) verschoben und skaliert, bis es den **äußeren Ring (Ø 70 mm)** füllt.
 - Es ist technisch **unmöglich**, den äußeren Ring nicht zu füllen (Zoom/Position werden begrenzt).
-- **Schärfe-Prüfung** über die effektive Auflösung im Kreis: < 200 dpi wird abgelehnt, 200–299 dpi
-  Warnung, ≥ 300 dpi gut. SVG ist immer scharf.
+- **Schärfe-Prüfung** über die effektive Auflösung im Kreis: ≥ 300 dpi gut, 200–299 dpi Warnung,
+  < 200 dpi deutliche Warnung – abschicken bleibt erlaubt (Änderung 15.12.2026 auf Wunsch c3RE, vorher
+  abgelehnt); technische Untergrenze nur ein Ausschnitt von 64 px. SVG ist immer scharf.
 - Wunschname bleibt Pflicht.
 - **/admin**: Liste aller Motive mit Vorschau, Freigeben/Ablehnen/Löschen, Stückzahl je Motiv,
   „PDF erstellen“ → A4-PDF im Raster der Vorlage (6 Plätze), mehrere Motive teilen sich Bögen.

@@ -19,8 +19,9 @@ from .convert import ConversionError, load_image
 CUT_MM = 70.0  # Perforation: wird beim Pressen umgeklappt
 BLEED_MM = 72.0  # gedruckter Kreis (1 mm Beschnitt ringsum)
 VISIBLE_MM = 55.0  # sichtbare Vorderseite
-MIN_DPI = 200
-GOOD_DPI = 300
+MIN_DPI = 200  # darunter: deutliche Warnung („niedrige Auflösung“), abschicken bleibt erlaubt
+GOOD_DPI = 300  # ab hier „scharf“
+MIN_CROP_PX = 64  # technische Untergrenze des Ausschnitts (≈ 23 dpi), nur gegen Unsinn; kleinere Bilder ganz erlaubt
 MAX_OUT_DPI = 600
 WORK_EDGE = 4000  # längste Kante der Arbeitskopie
 PREVIEW_EDGE = 1600
@@ -47,6 +48,7 @@ def dpi_for(size_px: float) -> float:
 
 
 def min_size_px() -> float:
+    """Ausschnittgröße für MIN_DPI (Schwelle der Warnung, keine Sperre)."""
     return MIN_DPI * BLEED_MM / 25.4
 
 
@@ -92,11 +94,11 @@ def validate(w: int, h: int, crop: Crop, has_alpha: bool) -> float:
     else:
         if crop.x < -tol or crop.y < -tol or crop.x + crop.size > rw + tol or crop.y + crop.size > rh + tol:
             raise CropError("Das Bild muss den äußeren Rand ganz ausfüllen / the image must fill the outer edge")
-    dpi = dpi_for(crop.size)
-    if dpi < MIN_DPI - 0.5:
-        raise CropError(f"Zu unscharf ({dpi:.0f} dpi, mindestens {MIN_DPI}): Bild größer wählen oder weniger "
-                        f"hineinzoomen / too blurry ({dpi:.0f} dpi, at least {MIN_DPI})")
-    return dpi
+    # Niedrige Auflösung wird nicht abgelehnt (Editor warnt deutlich, Admin markiert sie).
+    # Nur gegen entartete Ausschnitte: mindestens MIN_CROP_PX, bei kleineren Bildern die kurze Seite.
+    if crop.size < min(MIN_CROP_PX, rw, rh) - tol:
+        raise CropError("Ausschnitt zu klein, bitte weniger hineinzoomen / crop too small, please zoom out")
+    return dpi_for(crop.size)
 
 
 def parse_color(value: str) -> tuple[int, int, int]:
@@ -124,7 +126,7 @@ def render(img: Image.Image, crop: Crop, bg: tuple[int, int, int]) -> Image.Imag
     # Schnitt Ausschnitt ∩ Bild (bei deckenden Bildern ist das der ganze Ausschnitt)
     x0, y0 = max(0.0, crop.x), max(0.0, crop.y)
     x1, y1 = min(float(img.width), crop.x + crop.size), min(float(img.height), crop.y + crop.size)
-    if x1 - x0 < 1 or y1 - y0 < 1:
+    if x1 - x0 < 1 - 1e-6 or y1 - y0 < 1 - 1e-6:  # Toleranz: Editor sendet z. B. y = 1e-16
         return canvas
     tx0, ty0 = round((x0 - crop.x) * k), round((y0 - crop.y) * k)
     tx1, ty1 = round((x1 - crop.x) * k), round((y1 - crop.y) * k)
