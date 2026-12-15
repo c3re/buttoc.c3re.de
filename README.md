@@ -5,6 +5,8 @@ Besucher:innen scannen am Stand einen QR-Code, wählen am Handy ein Bild, **schi
 selbst in einen Button-Kreis** und schicken es mit einem **Wunschnamen** ab. Die Crew prüft die Motive
 unter `/admin`, gibt sie frei, legt Stückzahlen fest und lädt einen **A4-Druckbogen als PDF** im Raster
 der c3RE-Vorlage („Buttons 59mm template.svg“: 6 Plätze, Mittelpunkte x 55/155 mm, y 55/145/235 mm).
+Am Stand bekommen die Besucher:innen ihr ausgedrucktes Motiv und **pressen ihren Button selbst** an der
+Maschine – die Crew bereitet vor (prüfen, drucken) und leitet an.
 Jedes Motiv landet zusätzlich als `<Wunschname>.png` (Kreis, außen transparent) in einem Nextcloud-Ordner.
 
 Design nach dem [40C3-Styleguide](https://events.ccc.de/congress/2026/infos/styleguide/) (CC0):

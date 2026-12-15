@@ -1,4 +1,4 @@
-"""buttoc.c3re.de – Button Operation Center: Motive für die Buttonmaschine platzieren und drucken."""
+"""buttoc.c3re.de – Button Operation Center: Motive platzieren und drucken; gepresst wird am Stand selbst."""
 
 import io
 import logging
