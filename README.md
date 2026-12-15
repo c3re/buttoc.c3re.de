@@ -15,6 +15,8 @@ Palette, Schriften Jersey 10 + Hack, Muster unter `app/static/`; Kopf-Logo ist d
 1. **Bild wählen** → `POST /api/prepare`: Server liest das Bild (JPG, PNG, HEIC/HEIF, WebP, AVIF, GIF,
    BMP, TIFF, SVG), wendet die EXIF-Drehung an, entfernt Metadaten, legt eine Arbeitskopie (max. 4000 px,
    SVG auf 4000 px gerendert) und eine WebP-Vorschau an. Arbeitskopien verfallen nach 1 h.
+   SVGs werden in einem eigenen Prozess mit harter Zeitgrenze (`SVG_TIMEOUT`, 5 s) gerendert, ohne externe
+   Verweise; zu aufwendige SVGs werden mit der Bitte um ein PNG abgelehnt.
 2. **Platzieren** (Canvas, `app/static/app.js`): Ziehen, Pinch mit zwei Fingern, Mausrad, Regler,
    90°-Drehung. Gezeigt werden der Rand **Ø 70 mm** (Perforation, wird umgeklappt) und die sichtbare
    Vorderseite **Ø 55 mm**. Das Bild **muss den äußeren Rand ganz füllen** (Zoom/Verschieben sind darauf

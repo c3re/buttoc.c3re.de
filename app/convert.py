@@ -1,12 +1,17 @@
 """Beliebige Grafik -> PNG (ohne Metadaten, EXIF-Drehung angewendet)."""
 
 import io
+import os
 import re
+import subprocess
+import sys
+from pathlib import Path
 
-import cairosvg
 import cairosvg.parser
 import pillow_heif
 from PIL import Image, ImageOps, UnidentifiedImageError
+
+from . import svgrender
 
 pillow_heif.register_heif_opener()
 
@@ -14,6 +19,14 @@ MAX_PIXELS = 110_000_000  # reicht für 108-MP-Handyfotos
 MAX_EDGE = 4000  # längste Kante im Ergebnis; für einen Button mehr als genug
 SVG_TARGET_EDGE = 2400
 MAX_SVG_BYTES = 5 * 1024 * 1024
+# Harte Zeitgrenze fürs SVG-Rendern (eigener Prozess): verschachtelte <use> machen aus wenigen KB
+# Hunderttausende Zeichenbefehle und blockierten sonst einen Verarbeitungsplatz 10–20 s (Prüfung 15.12.2026).
+SVG_TIMEOUT = float(os.environ.get("SVG_TIMEOUT", "5"))
+_ROOT = Path(__file__).resolve().parent.parent
+_CHILD = "import sys; sys.path.insert(0, sys.argv[1]); from app.svgrender import main; main()"
+# Nur was der Kindprozess zum Rendern braucht – keine Geheimnisse (NC_SHARE_URL, ADMIN_PASSWORD) weitergeben.
+_CHILD_ENV = ("PATH", "HOME", "LANG", "LC_ALL", "LC_CTYPE", "TMPDIR", "XDG_CACHE_HOME", "FONTCONFIG_PATH",
+              "LD_LIBRARY_PATH", "DYLD_FALLBACK_LIBRARY_PATH")
 
 Image.MAX_IMAGE_PIXELS = MAX_PIXELS
 
@@ -61,24 +74,38 @@ def _svg_aspect(tree) -> float:
     return 1.0
 
 
+_render_svg = svgrender.render  # läuft im Kindprozess; Tests prüfen sie direkt
+
+
+def _child_env() -> dict[str, str]:
+    return {k: os.environ[k] for k in _CHILD_ENV if k in os.environ}
+
+
 def _svg_to_png(data: bytes, edge: int = SVG_TARGET_EDGE) -> bytes:
-    # unsafe=False: keine XML-Entities, und cairosvg (>= 2.8) lädt externe Verweise nicht,
-    # sondern nur data:-URLs (cairosvg.url.safe_fetch). Version ist gepinnt, Test prüft es.
     # Es wird immer direkt in fester Zielgröße gerendert: die deklarierte Größe im SVG
     # (width="100000") bestimmt nie die Größe der Zeichenfläche.
     if len(data) > MAX_SVG_BYTES:
         raise ConversionError("SVG ist zu groß (max. 5 MB) / SVG too large (max 5 MB)")
     try:
         tree = cairosvg.parser.Tree(bytestring=data, unsafe=False)
-        aspect = min(max(_svg_aspect(tree), 1 / 50), 50.0)
-        if aspect >= 1:
-            ow, oh = edge, max(1, round(edge / aspect))
-        else:
-            ow, oh = max(1, round(edge * aspect)), edge
-        return cairosvg.svg2png(bytestring=data, unsafe=False, output_width=ow, output_height=oh,
-                                parent_width=ow, parent_height=oh)
     except Exception as exc:  # cairosvg wirft sehr unterschiedliche Fehler
         raise ConversionError("SVG konnte nicht gelesen werden / could not read SVG") from exc
+    aspect = min(max(_svg_aspect(tree), 1 / 50), 50.0)
+    if aspect >= 1:
+        ow, oh = edge, max(1, round(edge / aspect))
+    else:
+        ow, oh = max(1, round(edge * aspect)), edge
+    # Eigener Prozess statt Thread: nur so lässt sich das Rendern nach SVG_TIMEOUT hart abbrechen.
+    # subprocess.run beendet den Kindprozess bei Zeitüberschreitung selbst.
+    try:
+        r = subprocess.run([sys.executable, "-I", "-c", _CHILD, str(_ROOT), str(ow), str(oh)], input=data,
+                           capture_output=True, timeout=SVG_TIMEOUT, env=_child_env(), check=False)
+    except subprocess.TimeoutExpired:
+        raise ConversionError("SVG ist zu aufwendig, bitte als PNG hochladen / SVG too complex, "
+                              "please upload a PNG") from None
+    if r.returncode != 0 or not r.stdout:
+        raise ConversionError("SVG konnte nicht gelesen werden / could not read SVG")
+    return r.stdout
 
 
 def _normalize_mode(img: Image.Image) -> Image.Image:

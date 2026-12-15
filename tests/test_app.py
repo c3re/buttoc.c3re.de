@@ -155,17 +155,51 @@ def test_svg_data_uri_image_allowed():
 
 @pytest.mark.parametrize("href", ["file:///etc/passwd", "http://169.254.169.254/latest/meta-data/", "/etc/hosts", "other.svg"])
 def test_svg_external_refs_blocked(href, monkeypatch):
+    # Gerendert wird im Kindprozess; geprüft wird hier genau die Funktion, die der Kindprozess aufruft.
     import cairosvg.url
+
+    from app import convert
     calls = []
     real_fetch = cairosvg.url.fetch
     monkeypatch.setattr(cairosvg.url, "fetch", lambda url, rt: calls.append(url) or real_fetch(url, rt))
     svg = (f'<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="4" height="4">'
            f'<image width="4" height="4" xlink:href="{href}"/></svg>').encode()
+    render = convert._render_svg  # außerhalb von try: fehlt die Funktion, soll der Test scheitern
     try:
-        to_png(svg)
-    except ConversionError:
+        render(svg, 4, 4)
+    except Exception:  # noqa: BLE001 - Ablehnen ist ok, Hauptsache nichts geladen
         pass
     assert calls == []
+
+
+def _use_bomb(levels: int = 4, fan: int = 25) -> bytes:
+    """Verschachtelte <use>: wenige KB, aber fan**levels Zeichenbefehle (lokal 10–16 s in cairosvg)."""
+    parts = ['<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="100" height="100">'
+             '<defs><g id="l0"><rect width="1" height="1"/></g>']
+    for i in range(1, levels + 1):
+        parts.append(f'<g id="l{i}">' + "".join(f'<use xlink:href="#l{i - 1}"/>' for _ in range(fan)) + "</g>")
+    parts.append(f'</defs><use xlink:href="#l{levels}"/></svg>')
+    return "".join(parts).encode()
+
+
+def test_svg_render_has_hard_time_limit(monkeypatch):
+    """Ein präpariertes SVG darf keinen Verarbeitungsplatz lange blockieren (Sicherheitsprüfung 15.12.)."""
+    import time
+
+    from app import convert
+    monkeypatch.setattr(convert, "SVG_TIMEOUT", 1.0)
+    t = time.monotonic()
+    with pytest.raises(ConversionError, match="zu aufwendig"):
+        to_png(_use_bomb())
+    assert time.monotonic() - t < 4
+
+
+def test_svg_child_gets_no_secrets(monkeypatch):
+    from app import convert
+    monkeypatch.setenv("NC_SHARE_URL", "https://cloud.example.org/s/AbC123xyz")
+    monkeypatch.setenv("ADMIN_PASSWORD", "geheim")
+    env = convert._child_env()
+    assert "NC_SHARE_URL" not in env and "ADMIN_PASSWORD" not in env
 
 
 def test_svg_xxe_not_resolved():
