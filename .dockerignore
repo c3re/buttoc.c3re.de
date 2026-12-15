@@ -7,3 +7,4 @@ deploy
 .env
 __pycache__
 tools
+!models/README.md

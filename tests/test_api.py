@@ -229,6 +229,13 @@ def test_admin_password(client, monkeypatch):
     assert client.get("/admin", headers={"Authorization": f"Basic {good}"}).status_code == 200
 
 
+def test_admin_bruteforce_slowed(client, monkeypatch):
+    monkeypatch.setenv("ADMIN_PASSWORD", "geheim")
+    monkeypatch.setattr(main, "RATE_COUNT", 3)
+    bad = {"Authorization": "Basic " + base64.b64encode(b"x:falsch").decode()}
+    assert [client.get("/admin", headers=bad).status_code for _ in range(4)] == [401, 401, 401, 429]
+
+
 def test_admin_mutation_needs_header(client):
     job = make_job(client)
     assert client.patch(f"/api/admin/jobs/{job.id}", json={"status": "approved"}).status_code == 403
