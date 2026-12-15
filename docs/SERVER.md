@@ -87,3 +87,11 @@ Traefik oder anderen Compose-Dateien).
   `tools/hate_detector/train.py` (siehe `models/README.md`), Datei committen, ausrollen.
 - Rate-Limit pro IP (40/10 min) ist in-memory und großzügig, weil auf dem Congress viele Leute hinter
   derselben NAT-Adresse sitzen können.
+
+## Änderungsprotokoll
+
+- **2026-12-15, Button-Studio ausgerollt** (Commit fa85fc0, eine sudo-Sitzung): Klon gepullt,
+  `docker-compose.yml` aus `deploy/` übernommen (vorher unverändert; Sicherung
+  `docker-compose.yml.bak-studio-20261215-*`), `data/` angelegt (10001:10001, 0750), neu gebaut, healthy.
+  `ADMIN_PASSWORD` noch **nicht** gesetzt (Testbetrieb, `/admin` offen). Abnahme von außen: Upload,
+  Nextcloud-Kopie, Freigabe, PDF, Löschen inkl. Nextcloud ok. Symbol-Modell folgt per Push.
