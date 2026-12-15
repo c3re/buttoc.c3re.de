@@ -43,18 +43,21 @@ Koordinatenvertrag Browser ↔ Server: siehe Kopf von `app/crop.py`.
   **Keine Linien oder Marken** – das Papier ist vorperforiert. Im PDF ist `PrintScaling=None` gesetzt;
   trotzdem im Druckdialog **100 % / Tatsächliche Größe** wählen. Nach dem PDF gelten die Buttons als
   gedruckt (Zähler), die Stückzahl steht wieder auf 0.
-- Ohne `ADMIN_PASSWORD` ist der Bereich offen (Testbetrieb). Mit Passwort: HTTP Basic Auth
-  (Benutzername egal). Ändernde Anfragen verlangen zusätzlich den Header `X-Buttoc-Admin: 1`.
+- Ohne `ADMIN_PASSWORD` ist der Bereich offen (nur Testbetrieb – **vor dem Congress setzen**). Mit Passwort:
+  HTTP Basic Auth (Benutzername egal); nach 40 Fehlversuchen pro IP in 10 min gibt es 429, auch mit
+  richtigem Passwort. Ändernde Anfragen verlangen zusätzlich den Header `X-Buttoc-Admin: 1`.
 
 ## Hate-Symbol-Erkennung (lokal)
 
-`models/hate-symbols.onnx` (YOLO11n) läuft mit onnxruntime im Container – **kein Bild verlässt den Server**.
+`models/hate-symbols.onnx` (YOLO11n, 11 Klassen) läuft mit onnxruntime im Container – **kein Bild verlässt
+den Server**. Die in onnxruntime eingebaute Microsoft-Telemetrie ist abgeschaltet (`ORT_DISABLE_TELEMETRY=1`
+im Dockerfile und erzwungen in `app/detect.py`).
 Trainiert mit `tools/hate_detector/train.py` auf dem Roboflow-Universe-Datensatz
 [„hate symbol“ von SeraCV](https://universe.roboflow.com/seracv/hate-symbol) (Version 3, **CC BY 4.0**).
-Gemeldet werden alle Klassen des Datensatzes außer „Antifa“ (Vorgabe c3RE: wird mitgelernt, aber nie
-gemeldet). Messwerte und Grenzen: `models/README.md`. Treffer werden im Admin
-markiert, nicht automatisch gelöscht; gedruckt wird nur, was die Crew freigegeben hat. Fehlt das Modell,
-zeigt der Admin „Prüfung aus“. Details und Messwerte: [models/README.md](models/README.md).
+Gemeldet werden alle Klassen außer „Antifa“ (Vorgabe c3RE: wird mitgelernt, aber nie gemeldet).
+Treffer werden im Admin markiert, nicht automatisch gelöscht; gedruckt wird nur, was die Crew freigegeben
+hat. Fehlt das Modell, zeigt der Admin „Prüfung aus“. Messwerte, Grenzen (u. a. schwächere
+Hakenkreuz-Erkennung als das erste Modell) und Training: [models/README.md](models/README.md).
 
 ## Entwicklung
 

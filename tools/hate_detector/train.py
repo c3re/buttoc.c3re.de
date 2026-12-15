@@ -2,11 +2,14 @@
 
 Datensatz: Roboflow Universe „hate symbol“ von SeraCV, Version 3, CC BY 4.0
 (https://universe.roboflow.com/seracv/hate-symbol/dataset/3), Format „YOLOv11“.
-Die Klasse „Antifa“ wird entfernt (Vorgabe c3RE: bleibt erlaubt); Bilder, die nur sie zeigen,
-bleiben als Hintergrundbilder im Training.
+Trainiert wird auf allen Klassen, auch „Antifa“; die App verwirft diese Klasse (Vorgabe c3RE: bleibt
+erlaubt, app/detect.py IGNORED). Danach immer wie in der App prüfen (eval_onnx.py) und erst dann nach
+models/ kopieren und committen – Messwerte in models/README.md nachtragen.
 
     uv venv -p 3.12 .venv && uv pip install -p .venv/bin/python ultralytics onnx onnxslim onnxruntime
-    .venv/bin/python train.py data/hate-symbol-v3            # ZIP vorher dorthin entpacken
+    .venv/bin/python -I train.py data/hate-symbol-v3 --model yolo11n.pt --epochs 20 --out runs/neu.onnx
+    .venv/bin/python -I eval_onnx.py data/hate-symbol-v3 --split test --model runs/neu.onnx
+    # Datensatz-ZIP vorher nach data/hate-symbol-v3 entpacken; data/, runs/, .venv sind git-ignoriert
 """
 
 import argparse
