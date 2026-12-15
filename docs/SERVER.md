@@ -109,5 +109,9 @@ Traefik oder anderen Compose-Dateien).
   SVG nach 5,0 s abgelehnt. Abnahme von außen ok (635 dpi, 106 dpi, SVG, PDF, Löschen inkl. Nextcloud).
   wau02 rendert SVGs ~7× langsamer als ein aktueller Mac (4000-px-Arbeitskopie ~2,7 s), deshalb `SVG_TIMEOUT`
   danach von 5 auf 10 s angehoben – kommt mit dem nächtlichen Updater, keine weitere sudo-Sitzung.
+- **2026-12-15, Spendenbox, Texte, GitHub-Link, SVG 10 s** (Commit 04e49d9, vierte sudo-Sitzung des Tages, auf
+  Wunsch sofort statt nachts): gepullt (dd7e066 → 04e49d9), Compose unverändert, neu gebaut, healthy, 11 Klassen,
+  keine Telemetrie-Zeile, `SVG_TIMEOUT` 10.0 im Container. Abnahme von außen: `index.html` und `girocode.svg`
+  identisch mit dem Repo, SVG-Upload 4,0 s ok.
 - Sicherheits-Schnellprüfung 15.12.: offen bleibt `ADMIN_PASSWORD` (vor dem Congress setzen) und die Bestätigung,
   dass Traefik `X-Forwarded-For` von außen verwirft (Rate-Limit/Admin-Sperre hängen daran).
