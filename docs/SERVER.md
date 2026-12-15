@@ -4,15 +4,15 @@ Stand: 2026-12-15 (Ersteinrichtung)
 
 | | |
 |---|---|
-| Host | wau02.c3re.de (116.203.223.175), x86_64 |
-| DNS | `buttoc.c3re.de` CNAME/A → wau02 (INWX, vom Nutzer gesetzt) |
+| Host | wau02.c3re.de, x86_64 |
+| DNS | `buttoc.c3re.de` → wau02 |
 | Projektordner | `/opt/docker/buttoc/` (root:root) |
 | Compose | `/opt/docker/buttoc/docker-compose.yml` (= `deploy/docker-compose.yml` aus diesem Repo) |
 | Quelle | `/opt/docker/buttoc/buttoc/` = Git-Klon von `https://github.com/c3re/buttoc.c3re.de` (Build-Kontext) |
 | Geheimnis | `/opt/docker/buttoc/.env` (0600, root): `NC_SHARE_URL` = Nextcloud-Freigabelink. **Nie ins Repo.** |
 | Proxy | Traefik v3 (`/opt/docker/traefik`), Netz `traefik_proxy`, Router `buttoc`/`buttoc-secure`, Zertifikat über Resolver `http` (Let's Encrypt HTTP-01) |
 | Container | Dienst `app`, Port 8000 intern, `mem_limit: 1536m`, `restart: always`, Healthcheck `/healthz` |
-| Ablage | Nextcloud-Freigabe auf cloud.c3re.de (Ordner mit Schreibrecht, kein Passwort) |
+| Ablage | Nextcloud-Freigabe auf cloud.c3re.de (Ordner mit Schreibrecht) |
 
 ## Updates
 
@@ -25,7 +25,7 @@ gepinnt; ein nächtlicher Rebuild ändert ohne Push nur das Basis-Image `python:
 Sofort ausrollen (eine Sitzung, ein sudo):
 
 ```sh
-ssh kolja@wau02.c3re.de 'sudo -n bash -s' <<'EOF'
+ssh <admin>@wau02.c3re.de 'sudo -n bash -s' <<'EOF'
 cd /opt/docker/buttoc/buttoc && git pull --ff-only && cd .. && docker compose up -d --build && docker compose ps
 EOF
 ```
@@ -37,12 +37,12 @@ Achtung: Lokale Änderungen im Klon auf dem Server blockieren den Updater („Gi
 
 ```sh
 curl -sS https://buttoc.c3re.de/healthz          # {"ok":true}
-ssh kolja@wau02.c3re.de 'sudo -n bash -s' <<'EOF'
+ssh <admin>@wau02.c3re.de 'sudo -n bash -s' <<'EOF'
 cd /opt/docker/buttoc && docker compose ps && docker compose logs --tail 50 app
 EOF
 ```
 
-Logs enthalten nur den gespeicherten Dateinamen und Größen, keine IP-Adressen und nicht den Freigabelink.
+Logs enthalten nur den gespeicherten Dateinamen und Größen (Access-Log ist aus), keine IP-Adressen und nicht den Freigabelink.
 
 ## Freigabe wechseln
 
@@ -56,13 +56,11 @@ Logs enthalten nur den gespeicherten Dateinamen und Größen, keine IP-Adressen 
 cd /opt/docker/buttoc && docker compose down && cd .. && rm -rf /opt/docker/buttoc
 ```
 
-Danach DNS-Eintrag `buttoc` bei INWX entfernen. Andere Dienste sind nicht betroffen (keine Änderungen an
+Danach DNS-Eintrag `buttoc` entfernen. Andere Dienste sind nicht betroffen (keine Änderungen an
 Traefik oder anderen Compose-Dateien).
 
 ## Bekannte Punkte
 
-- Die Nextcloud-Freigabe gibt jedem mit dem Link volle Rechte inkl. Löschen. Der Link liegt deshalb nur
-  serverseitig; die Seite gibt ihn nie an Browser heraus. Für die Crew an der Maschine ggf. eine
-  zweite, eigene Freigabe/Zugang nutzen.
+- Der Freigabelink ist geheim und liegt nur serverseitig; die Seite gibt ihn nie an Browser heraus.
 - Rate-Limit pro IP (40/10 min) ist in-memory und großzügig, weil auf dem Congress viele Leute hinter
   derselben NAT-Adresse sitzen können.

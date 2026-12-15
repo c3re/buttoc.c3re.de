@@ -80,7 +80,7 @@
     const xhr = new XMLHttpRequest();
     xhr.open("POST", "/api/upload");
     xhr.setRequestHeader("Accept", "application/json");
-    xhr.timeout = 180000;
+    xhr.timeout = 600000; // volles Congress-WLAN: 30 MB können dauern
     xhr.upload.onprogress = (ev) => {
       if (ev.lengthComputable) bar.style.width = Math.round((ev.loaded / ev.total) * 100) + "%";
     };

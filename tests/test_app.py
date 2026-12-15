@@ -83,7 +83,7 @@ def test_candidates():
 
 # ---------- Konvertierung ----------
 
-@pytest.mark.parametrize("fmt", ["JPEG", "PNG", "WEBP", "GIF", "BMP", "TIFF"])
+@pytest.mark.parametrize("fmt", ["JPEG", "PNG", "WEBP", "GIF", "BMP", "TIFF", "AVIF"])
 def test_raster_formats(fmt):
     out = open_png(to_png(img_bytes(fmt)))
     assert out.size == (40, 20)

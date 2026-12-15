@@ -17,5 +17,7 @@ EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
   CMD python -c "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=4).status == 200 else 1)"
 
-# --proxy-headers: echte Client-IP von Traefik (X-Forwarded-For) fürs Rate-Limit
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--forwarded-allow-ips", "*", "--no-server-header"]
+# --proxy-headers: echte Client-IP von Traefik (X-Forwarded-For) fürs Rate-Limit.
+# Traefik verwirft X-Forwarded-* von außen (forwardedHeaders.insecure nicht gesetzt), Port 8000 nur im traefik_proxy-Netz.
+# --no-access-log: keine Client-IPs im Log, das App-Log nennt nur Dateinamen und Größen.
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--forwarded-allow-ips", "*", "--no-server-header", "--no-access-log"]
