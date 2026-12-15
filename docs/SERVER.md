@@ -99,6 +99,8 @@ Traefik oder anderen Compose-Dateien).
   Nextcloud-Kopie, Freigabe, PDF, Löschen inkl. Nextcloud ok. Symbol-Modell folgt per Push.
 - **2026-12-15, Niedrige Auflösung + Symbol-Modell** (Commit 31e52f6, eine sudo-Sitzung): gepullt, Compose
   unverändert, neu gebaut, healthy, `detect: true`, 87 MiB. Im Startlog fiel `telemetry_1ds` auf: onnxruntime
-  hatte Microsofts Telemetrie aktiv (etwa 10 Minuten Laufzeit).
+  hatte Microsofts Telemetrie aktiv (11:53–11:56 UTC, rund 3 Minuten).
 - **2026-12-15, Telemetrie aus** (zweite sudo-Sitzung, bewusst wegen „nichts nach außen“): `ORT_DISABLE_TELEMETRY=1`
   im Image und im Code, neu gebaut; Startlog ohne `telemetry_1ds`.
+  Abnahme von außen: Upload 635 dpi + 106 dpi (angenommen, Badge „niedrige Auflösung“), Nextcloud-Kopie,
+  Freigabe, PDF, Löschen inkl. Nextcloud ok, `detect: true`.
