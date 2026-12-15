@@ -375,6 +375,24 @@
     $("done").scrollIntoView({ behavior: "smooth", block: "start" });
   }
   submitBtn.addEventListener("click", send);
+
+  // ---------- Spende: Kopierknöpfe, GiroCode am Rechner gleich offen ----------
+  document.querySelectorAll(".copy[data-copy]").forEach((btn) => {
+    const label = btn.textContent;
+    btn.addEventListener("click", async () => {
+      let ok = false;
+      try { await navigator.clipboard.writeText(btn.dataset.copy); ok = true; } catch (e) { ok = false; }
+      if (!ok) {  // ohne Zwischenablage-API: Text markieren, dann kann man ihn selbst kopieren
+        const code = btn.parentElement.querySelector("code");
+        const r = document.createRange(); r.selectNodeContents(code);
+        const sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(r);
+      }
+      btn.textContent = ok ? "Kopiert ✓" : "Markiert";
+      btn.classList.toggle("ok", ok);
+      setTimeout(() => { btn.textContent = label; btn.classList.remove("ok"); }, 2000);
+    });
+  });
+  if (window.matchMedia("(hover: hover) and (pointer: fine)").matches) $("girocode").open = true;
   nameInput.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); send(); } });
 
   /* Kleine Button-Vorschau (Ø 70 = Perforation) ohne Ringe, für die Bestätigung. */

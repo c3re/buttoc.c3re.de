@@ -13,6 +13,8 @@ Nextcloud-Freigabe per WebDAV. Überblick: README.md, Betrieb: docs/SERVER.md.
 - Nichts nach außen schicken: keine Cloud-Moderation, keine externen Skripte/Schriften (Vorgabe c3RE).
   onnxruntime telefoniert sonst nach Hause (1DS → mobile.events.data.microsoft.com): `ORT_DISABLE_TELEMETRY=1`
   bleibt in `app/detect.py` und im Dockerfile gesetzt; bei Paket-Updates Startlog auf `telemetry` prüfen.
+- Spendenbox (Fertig-Seite): Bankdaten in `tools/girocode.py` und `index.html` gleich halten, GiroCode-SVG neu
+  erzeugen (`.venv/bin/python tools/girocode.py`); Spende bleibt freiwillig, kein Betrag im QR, kein Zahlungsdienst.
 - Im Druck-PDF keine Linien/Marken (Papier ist vorperforiert). Klasse „Antifa“ wird nie gemeldet.
 - `compose`-Änderungen brauchen einen manuellen Schritt auf wau02 (Kopie außerhalb des Klons), siehe docs/SERVER.md.
 - Design: 40C3-Styleguide (Palette, Jersey 10 + Hack). Eingabefelder ≥ 16 px (iOS-Zoom).

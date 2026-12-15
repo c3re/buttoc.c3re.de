@@ -164,6 +164,21 @@ input[type="range"] { width: 100%; height: 36px; accent-color: var(--green); bac
 .link { background: none; border: 0; color: var(--sage); text-decoration: underline; font: 400 14px var(--body);
   cursor: pointer; padding: 10px 0 0; display: block; margin: 0 auto; }
 .link:hover { color: var(--green); }
+.donate { margin: 22px 0 18px; padding: 14px 14px 12px; border: 2px dashed var(--green); }
+.donate p { margin: 0 0 12px; font-size: 14px; line-height: 1.5; }
+.bank { margin: 0; display: grid; grid-template-columns: 1fr; gap: 2px; font-size: 14px; }
+.bank dt { margin-top: 8px; color: var(--sage); font-size: 12px; }
+.bank dt:first-child { margin-top: 0; }
+.bank dd { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.done .bank code { display: inline; padding: 0; background: none; font: 700 15px/1.35 var(--body);
+  color: var(--light); word-break: normal; }
+.copy { font: 700 13px var(--body); color: var(--dark); background: var(--green); border: 0; padding: 5px 10px;
+  cursor: pointer; min-height: 32px; }
+.copy:hover, .copy:focus-visible { background: var(--light); }
+.copy.ok { background: var(--light); }
+.girocode { margin-top: 14px; }
+.girocode summary { cursor: pointer; font-size: 14px; text-decoration: underline; text-underline-offset: 3px; }
+.girocode img { display: block; width: 200px; height: 200px; margin: 12px 0 6px; background: #fff; }
 .done-preview { display: block; width: 160px; height: 160px; margin: 0 auto 14px; border-radius: 50%;
   box-shadow: 0 0 0 3px var(--green); }
 .box-title > span:first-child { flex: 1; }

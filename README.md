@@ -34,6 +34,12 @@ Palette, Schriften Jersey 10 + Hack, Muster unter `app/static/`; Kopf-Logo ist d
    prüft auf Hate-Symbole, speichert den Auftrag und legt das PNG in der Nextcloud ab
    (Name belegt → `-2`, `-3` …, nie überschreiben).
 
+Nach dem Abschicken zeigt die Fertig-Seite eine **freiwillige Spendenbox**: Hinweis auf die Spendendose am Stand,
+Bankverbindung des c3RE e.V. mit Kopierknöpfen (IBAN, Verwendungszweck) und einen aufklappbaren **GiroCode**
+(EPC-QR ohne Betrag) für Banking-Apps. Der GiroCode ist eine feste Grafik (`app/static/img/girocode.svg`),
+erzeugt mit `tools/girocode.py` – kein QR-Dienst. Bankdaten ändern: `tools/girocode.py` und `index.html` anpassen,
+`.venv/bin/python tools/girocode.py` ausführen; `tests/test_donate.py` prüft, dass alles übereinstimmt.
+
 Koordinatenvertrag Browser ↔ Server: siehe Kopf von `app/crop.py`.
 
 ## Admin (`/admin`)
