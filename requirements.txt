@@ -1,0 +1,9 @@
+# Gepinnt, damit ein nächtlicher Rebuild (c3re-docker-update, build --pull) nichts verändert außer dem Basis-Image.
+fastapi==0.168.1
+starlette==1.10.0
+uvicorn==0.57.0
+python-multipart==0.0.34
+pillow==13.0.0
+pillow-heif==1.9.0
+cairosvg==2.9.1
+httpx==0.29.0

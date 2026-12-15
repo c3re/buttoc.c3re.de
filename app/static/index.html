@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#031202">
+  <meta name="robots" content="noindex">
+  <title>Button Operation Center · c3RE @ 40C3</title>
+  <link rel="icon" href="/static/img/logo.svg" type="image/svg+xml">
+  <link rel="preload" href="/static/fonts/jersey-10-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <main class="wrap">
+    <header class="head">
+      <img class="logo" src="/static/img/logo.svg" alt="40C3 Logo" width="68" height="88">
+      <div>
+        <h1>Button<br>Operation<br>Center<span class="cursor">_</span></h1>
+        <p class="tag">c3RE @ 40C3 · MODEL_CITIZENS</p>
+      </div>
+    </header>
+
+    <p class="intro">
+      Lade dein Motiv hoch – wir pressen es dir an unserer Buttonmaschine zum Button.
+      <span class="en">Upload your artwork and we'll turn it into a button at our button machine.</span>
+    </p>
+
+    <form id="form" class="box" action="/api/upload" method="post" enctype="multipart/form-data" novalidate>
+      <h2 class="box-title">Motiv hochladen <span class="star" aria-hidden="true">★</span></h2>
+      <div class="box-body">
+        <label class="field" for="name">
+          <span class="label">Wunschname <span class="en">/ name</span></span>
+          <input id="name" name="name" type="text" required maxlength="60" autocomplete="off"
+                 autocapitalize="off" spellcheck="false" enterkeyhint="next" placeholder="z. B. blahaj-mona">
+          <span class="hint">So heißt die Datei – damit findet dich die Crew an der Maschine.
+            <span class="en">Your file will be named like this – tell it to the crew at the machine.</span></span>
+        </label>
+
+        <div class="field">
+          <span class="label" id="file-label">Grafik <span class="en">/ image</span></span>
+          <label id="drop" class="drop" for="file" aria-labelledby="file-label">
+            <input id="file" name="file" type="file" required
+                   accept="image/*,.heic,.heif,.svg,.webp,.avif">
+            <img id="preview" alt="" hidden>
+            <span id="drop-text" class="drop-text">
+              <strong id="drop-title">Bild auswählen</strong><span class="desktop-only"> oder hierher ziehen</span>
+              <span class="en">choose an image<span class="desktop-only"> or drop it here</span></span>
+            </span>
+            <span id="file-info" class="file-info" hidden></span>
+          </label>
+          <span class="hint">JPG, PNG, HEIC, WebP, GIF, SVG · max. 30 MB · wird zu PNG umgewandelt
+            <span class="en">converted to PNG</span></span>
+        </div>
+
+        <button id="submit" class="btn" type="submit">Hochladen <span class="en-inline">/ upload</span></button>
+
+        <div id="progress" class="progress" hidden aria-hidden="true"><div id="bar"></div></div>
+        <p id="status" class="status" role="status" aria-live="polite"></p>
+      </div>
+    </form>
+
+    <section id="done" class="box done" hidden tabindex="-1">
+      <h2 class="box-title">Angekommen! <span class="star" aria-hidden="true">★</span></h2>
+      <div class="box-body">
+        <p>Dein Motiv liegt bereit als <span class="en">Your artwork is saved as</span></p>
+        <p class="filename"><code id="done-name"></code></p>
+        <p>Komm an unsere Buttonmaschine und nenn diesen Namen.
+          <span class="en">Come to our button machine and tell us this name.</span></p>
+        <button id="again" class="btn btn-quiet" type="button">Noch ein Motiv <span class="en-inline">/ another one</span></button>
+      </div>
+    </section>
+
+    <aside class="note">
+      Bitte nur Bilder hochladen, die du verwenden darfst. Metadaten wie GPS werden beim Umwandeln entfernt.
+      <span class="en">Only upload images you're allowed to use. Metadata such as GPS is stripped during conversion.</span>
+    </aside>
+
+    <footer class="foot">
+      <img src="/static/img/pattern.svg" alt="" class="pattern" aria-hidden="true">
+      <p>c3RE · buttoc.c3re.de</p>
+    </footer>
+  </main>
+  <noscript><style>.desktop-only{display:none}</style></noscript>
+  <script src="/static/app.js" defer></script>
+</body>
+</html>

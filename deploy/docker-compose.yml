@@ -1,0 +1,30 @@
+services:
+  app:
+    build: buttoc
+    env_file: .env
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.buttoc.entrypoints=http"
+      - "traefik.http.routers.buttoc.rule=Host(`buttoc.c3re.de`)"
+      - "traefik.http.middlewares.buttoc-https-redirect.redirectscheme.scheme=https"
+      - "traefik.http.routers.buttoc.middlewares=buttoc-https-redirect"
+      - "traefik.http.routers.buttoc-secure.entrypoints=https"
+      - "traefik.http.routers.buttoc-secure.rule=Host(`buttoc.c3re.de`)"
+      - "traefik.http.routers.buttoc-secure.tls=true"
+      - "traefik.http.routers.buttoc-secure.tls.certresolver=http"
+      - "traefik.http.routers.buttoc-secure.service=buttoc"
+      - "traefik.http.services.buttoc.loadbalancer.server.port=8000"
+      - "traefik.docker.network=traefik_proxy"
+    networks:
+      - traefik_proxy
+    restart: always
+    mem_limit: 1536m
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+networks:
+  traefik_proxy:
+    external: true
