@@ -48,7 +48,7 @@ def test_shipped_model_loads_and_ignores_antifa():
         pytest.skip("kein Modell im Repo")
     d = Detector(DEFAULT_MODEL)
     assert d.enabled
-    assert "swastika" in d.names and "ss_skull" in d.names
+    assert {"swastika", "ss_skull", "wolfsangel", "black_sun"} <= set(d.names)
     assert any(n.lower() in IGNORED for n in d.names)  # Antifa wird erkannt und dann verworfen
     assert d.detect(Image.new("RGB", (900, 900), (255, 255, 255))) == []
 

@@ -52,7 +52,7 @@ Koordinatenvertrag Browser ↔ Server: siehe Kopf von `app/crop.py`.
 Trainiert mit `tools/hate_detector/train.py` auf dem Roboflow-Universe-Datensatz
 [„hate symbol“ von SeraCV](https://universe.roboflow.com/seracv/hate-symbol) (Version 3, **CC BY 4.0**).
 Gemeldet werden alle Klassen des Datensatzes außer „Antifa“ (Vorgabe c3RE: wird mitgelernt, aber nie
-gemeldet); im aktuellen Modell fehlt noch „wolfsangel“. Treffer werden im Admin
+gemeldet). Messwerte und Grenzen: `models/README.md`. Treffer werden im Admin
 markiert, nicht automatisch gelöscht; gedruckt wird nur, was die Crew freigegeben hat. Fehlt das Modell,
 zeigt der Admin „Prüfung aus“. Details und Messwerte: [models/README.md](models/README.md).
 
