@@ -51,3 +51,15 @@ def test_shipped_model_loads_and_ignores_antifa():
     assert "swastika" in d.names and "ss_skull" in d.names
     assert any(n.lower() in IGNORED for n in d.names)  # Antifa wird erkannt und dann verworfen
     assert d.detect(Image.new("RGB", (900, 900), (255, 255, 255))) == []
+
+
+def test_onnxruntime_telemetry_off():
+    """Vorgabe „nichts nach außen“: onnxruntime-Telemetrie (1DS) ist aus, im Code und im Image."""
+    import os
+    from pathlib import Path
+
+    import app.detect  # noqa: F401 - setzt die Variable beim Import
+
+    assert os.environ["ORT_DISABLE_TELEMETRY"] == "1"
+    dockerfile = (Path(__file__).resolve().parent.parent / "Dockerfile").read_text()
+    assert "ORT_DISABLE_TELEMETRY=1" in dockerfile

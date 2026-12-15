@@ -85,6 +85,8 @@ Traefik oder anderen Compose-Dateien).
 - Der Freigabelink ist geheim und liegt nur serverseitig; die Seite gibt ihn nie an Browser heraus.
 - Symbol-Erkennung: `models/hate-symbols.onnx` wird ins Image gebaut; neu trainieren mit
   `tools/hate_detector/train.py` (siehe `models/README.md`), Datei committen, ausrollen.
+- Keine Telemetrie: onnxruntime 1.32 bringt Microsofts 1DS-Telemetrie mit; `ORT_DISABLE_TELEMETRY=1` (Dockerfile +
+  `app/detect.py`) schaltet sie ab. Kontrolle: im Startlog darf keine Zeile mit `telemetry_1ds` stehen.
 - Rate-Limit pro IP (40/10 min) ist in-memory und großzügig, weil auf dem Congress viele Leute hinter
   derselben NAT-Adresse sitzen können.
 
@@ -95,3 +97,8 @@ Traefik oder anderen Compose-Dateien).
   `docker-compose.yml.bak-studio-20261215-*`), `data/` angelegt (10001:10001, 0750), neu gebaut, healthy.
   `ADMIN_PASSWORD` noch **nicht** gesetzt (Testbetrieb, `/admin` offen). Abnahme von außen: Upload,
   Nextcloud-Kopie, Freigabe, PDF, Löschen inkl. Nextcloud ok. Symbol-Modell folgt per Push.
+- **2026-12-15, Niedrige Auflösung + Symbol-Modell** (Commit 31e52f6, eine sudo-Sitzung): gepullt, Compose
+  unverändert, neu gebaut, healthy, `detect: true`, 87 MiB. Im Startlog fiel `telemetry_1ds` auf: onnxruntime
+  hatte Microsofts Telemetrie aktiv (etwa 10 Minuten Laufzeit).
+- **2026-12-15, Telemetrie aus** (zweite sudo-Sitzung, bewusst wegen „nichts nach außen“): `ORT_DISABLE_TELEMETRY=1`
+  im Image und im Code, neu gebaut; Startlog ohne `telemetry_1ds`.

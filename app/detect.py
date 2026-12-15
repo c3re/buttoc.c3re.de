@@ -16,6 +16,11 @@ from PIL import Image
 
 log = logging.getLogger("buttoc.detect")
 
+# onnxruntime (ab 1.2x) enthält Microsofts 1DS-Telemetrie (mobile.events.data.microsoft.com). Vorgabe c3RE:
+# nichts nach außen. Die Variable muss gesetzt sein, BEVOR onnxruntime geladen wird (Import erst in _load);
+# das Dockerfile setzt sie zusätzlich. Bewusst erzwungen, nicht setdefault.
+os.environ["ORT_DISABLE_TELEMETRY"] = "1"
+
 DEFAULT_MODEL = Path(__file__).resolve().parent.parent / "models" / "hate-symbols.onnx"
 IGNORED = {"antifa"}  # Vorgabe c3RE: bleibt erlaubt
 CONF = float(os.environ.get("DETECT_CONF", "0.35"))
@@ -78,6 +83,7 @@ class Detector:
     def _load(self):
         import onnxruntime as ort
 
+        ort.disable_telemetry_events()
         opts = ort.SessionOptions()
         opts.intra_op_num_threads = int(os.environ.get("DETECT_THREADS", "2"))
         opts.inter_op_num_threads = 1

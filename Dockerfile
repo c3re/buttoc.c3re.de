@@ -16,7 +16,8 @@ RUN useradd --system --uid 10001 --no-create-home buttoc \
 USER buttoc
 
 # /data: Aufträge (SQLite + PNG) und kurzlebige Arbeitskopien – als Volume einbinden
-ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 DATA_DIR=/data
+ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 DATA_DIR=/data \
+    ORT_DISABLE_TELEMETRY=1
 VOLUME /data
 EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
