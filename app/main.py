@@ -120,6 +120,18 @@ def _rate_ok(ip: str) -> bool:
         return True
 
 
+def _rate_blocked(key: str) -> bool:
+    """Nur prüfen, nichts zählen: ist der Schlüssel schon am Limit?"""
+    now = time.monotonic()
+    with _hits_lock:
+        q = _hits.get(key)
+        if not q:
+            return False
+        while q and now - q[0] > RATE_WINDOW:
+            q.popleft()
+        return len(q) >= RATE_COUNT
+
+
 def error(status: int, message: str) -> JSONResponse:
     return JSONResponse({"ok": False, "error": message}, status_code=status)
 

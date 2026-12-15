@@ -17,7 +17,7 @@ from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field, ValidationError
 
 from . import crop as C
-from .main import STATIC, _client_ip, _rate_ok, _to_cloud, app, error, get_detector, get_share, get_store
+from .main import STATIC, _client_ip, _rate_blocked, _rate_ok, _to_cloud, app, error, get_detector, get_share, get_store
 from .nextcloud import UploadError
 from .pdf import build_pdf, layout
 
@@ -27,6 +27,11 @@ log = logging.getLogger("buttoc.admin")
 def require_admin(request: Request) -> None:
     password = os.environ.get("ADMIN_PASSWORD", "")
     if password:
+        # Sperre vor dem Vergleich prüfen: nach RATE_COUNT Fehlversuchen pro IP im Zeitfenster
+        # gibt es 429, auch mit richtigem Passwort – sonst ließe sich weiter raten.
+        key = "auth:" + _client_ip(request)
+        if _rate_blocked(key):
+            raise HTTPException(429, "Zu viele Fehlversuche, bitte später nochmal")
         ok = False
         auth = request.headers.get("authorization", "")
         if auth.lower().startswith("basic "):
@@ -36,9 +41,8 @@ def require_admin(request: Request) -> None:
             except (binascii.Error, UnicodeDecodeError):
                 ok = False
         if not ok:
-            # Fehlversuche bremsen: höchstens RATE_COUNT pro IP und Zeitfenster
-            if auth and not _rate_ok("auth:" + _client_ip(request)):
-                raise HTTPException(429, "Zu viele Fehlversuche, bitte später nochmal")
+            if auth:
+                _rate_ok(key)  # Fehlversuch zählen
             raise HTTPException(401, "Anmeldung nötig", headers={"WWW-Authenticate": 'Basic realm="buttoc admin"'})
     if request.method not in ("GET", "HEAD") and request.headers.get("x-buttoc-admin") != "1":
         raise HTTPException(403, "Fehlender Admin-Header")

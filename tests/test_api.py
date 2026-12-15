@@ -234,6 +234,15 @@ def test_admin_bruteforce_slowed(client, monkeypatch):
     monkeypatch.setattr(main, "RATE_COUNT", 3)
     bad = {"Authorization": "Basic " + base64.b64encode(b"x:falsch").decode()}
     assert [client.get("/admin", headers=bad).status_code for _ in range(4)] == [401, 401, 401, 429]
+    good = {"Authorization": "Basic " + base64.b64encode(b"x:geheim").decode()}
+    assert client.get("/admin", headers=good).status_code == 429  # gesperrt heißt gesperrt
+
+
+def test_admin_good_login_not_counted(client, monkeypatch):
+    monkeypatch.setenv("ADMIN_PASSWORD", "geheim")
+    monkeypatch.setattr(main, "RATE_COUNT", 2)
+    good = {"Authorization": "Basic " + base64.b64encode(b"x:geheim").decode()}
+    assert all(client.get("/admin", headers=good).status_code == 200 for _ in range(5))
 
 
 def test_admin_mutation_needs_header(client):
