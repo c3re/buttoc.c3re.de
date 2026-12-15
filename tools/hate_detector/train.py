@@ -50,6 +50,11 @@ def main():
     args = ap.parse_args()
 
     from ultralytics import YOLO
+    from ultralytics.utils import events as yolo_events
+
+    # ultralytics schickt sonst Nutzungsdaten an Google Analytics (Einstellung „sync“). Nur für diesen Lauf aus,
+    # ohne die Nutzereinstellung (~/Library/Application Support/Ultralytics/settings.json) zu ändern.
+    yolo_events.events.enabled = False
 
     prepared = HERE / "data" / "prepared"
     names = prepare(args.data.resolve(), prepared)
