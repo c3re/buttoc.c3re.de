@@ -107,6 +107,8 @@ input[type="text"]:focus { outline: none; border-color: var(--green); box-shadow
 
 .note { font-size: 13px; padding-left: 12px; border-left: 4px solid var(--green); margin-bottom: 30px; }
 .foot { text-align: center; color: var(--sage); font-size: 13px; }
+.foot a { color: var(--sage); text-decoration: underline; text-underline-offset: 2px; }
+.foot a:hover, .foot a:focus-visible { color: var(--green); }
 .foot .pattern { width: 100%; max-width: 420px; opacity: .55; display: block; margin: 0 auto 10px; }
 code { font-family: var(--body); }
 
