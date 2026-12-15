@@ -145,6 +145,31 @@ def test_svg_with_xml_prolog():
     assert open_png(to_png(svg)).size == (2400, 2400)
 
 
+@pytest.mark.parametrize("attrs,size", [
+    ('width="200000" height="100000"', (2400, 1200)),          # SVG-Bombe: deklarierte Größe egal
+    ('width="1e9" height="1e9"', (2400, 2400)),
+    ('width="100%" height="100%" viewBox="0 0 30 10"', (2400, 800)),
+    ('viewBox="0 0 10 40"', (600, 2400)),
+    ('width="10mm" height="20mm"', (1200, 2400)),
+    ('', (2400, 2400)),
+])
+def test_svg_declared_size_never_used_for_canvas(attrs, size):
+    svg = f'<svg xmlns="http://www.w3.org/2000/svg" {attrs}><rect width="100%" height="100%" fill="#eb5d9d"/></svg>'.encode()
+    assert open_png(to_png(svg)).size == size
+
+
+def test_rate_limit_sweep_frees_old_ips(monkeypatch):
+    main._hits.clear()
+    monkeypatch.setattr(main, "_last_sweep", 0.0)
+    t = [1000.0]
+    monkeypatch.setattr(main.time, "monotonic", lambda: t[0])
+    for i in range(50):
+        main._rate_ok(f"10.0.0.{i}")
+    t[0] += main.RATE_WINDOW + 61
+    main._rate_ok("10.9.9.9")
+    assert list(main._hits) == ["10.9.9.9"]
+
+
 def test_svg_data_uri_image_allowed():
     png = base64.b64encode(img_bytes("PNG", size=(4, 4), color=(0, 0, 255))).decode()
     svg = (f'<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="4" height="4">'
@@ -185,7 +210,7 @@ def test_garbage(data):
 
 def test_decompression_bomb(monkeypatch):
     import app.convert as conv
-    monkeypatch.setattr(Image, "MAX_IMAGE_PIXELS", 100)
+    monkeypatch.setattr(conv, "MAX_PIXELS", 100)
     with pytest.raises(ConversionError):
         conv.to_png(img_bytes("PNG", size=(20, 20)))
 

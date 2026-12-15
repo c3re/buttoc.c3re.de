@@ -1,9 +1,10 @@
 """Beliebige Grafik -> PNG (ohne Metadaten, EXIF-Drehung angewendet)."""
 
 import io
-import warnings
+import re
 
 import cairosvg
+import cairosvg.parser
 import pillow_heif
 from PIL import Image, ImageOps, UnidentifiedImageError
 
@@ -30,20 +31,52 @@ def looks_like_svg(data: bytes) -> bool:
     return False
 
 
+_UNITS = {"": 1.0, "px": 1.0, "pt": 4 / 3, "pc": 16.0, "mm": 96 / 25.4, "cm": 96 / 2.54,
+          "in": 96.0, "q": 96 / 101.6, "em": 16.0, "ex": 8.0}
+_LEN = re.compile(r"^\s*([0-9]*\.?[0-9]+(?:e[-+]?[0-9]+)?)\s*([a-z]*)\s*$", re.IGNORECASE)
+
+
+def _svg_len(value) -> float | None:
+    """Länge in px, None bei fehlend, Prozent oder Unsinn."""
+    m = _LEN.match(value or "")
+    if not m or m.group(2).lower() not in _UNITS:
+        return None
+    v = float(m.group(1)) * _UNITS[m.group(2).lower()]
+    return v if v > 0 else None
+
+
+def _svg_aspect(tree) -> float:
+    """Seitenverhältnis (Breite/Höhe) aus width/height, sonst viewBox, sonst 1."""
+    w, h = _svg_len(tree.get("width")), _svg_len(tree.get("height"))
+    if w and h:
+        return w / h
+    vb = re.split(r"[\s,]+", (tree.get("viewBox") or "").strip())
+    if len(vb) == 4:
+        try:
+            vw, vh = float(vb[2]), float(vb[3])
+            if vw > 0 and vh > 0:
+                return vw / vh
+        except ValueError:
+            pass
+    return 1.0
+
+
 def _svg_to_png(data: bytes) -> bytes:
     # unsafe=False: keine XML-Entities, und cairosvg (>= 2.8) lädt externe Verweise nicht,
     # sondern nur data:-URLs (cairosvg.url.safe_fetch). Version ist gepinnt, Test prüft es.
+    # Es wird immer direkt in fester Zielgröße gerendert: die deklarierte Größe im SVG
+    # (width="100000") bestimmt nie die Größe der Zeichenfläche.
     if len(data) > MAX_SVG_BYTES:
         raise ConversionError("SVG ist zu groß (max. 5 MB) / SVG too large (max 5 MB)")
     try:
-        first = cairosvg.svg2png(bytestring=data, unsafe=False)
-        with Image.open(io.BytesIO(first)) as im:
-            w, h = im.size
-        edge = max(w, h) or 1
-        scale = min(SVG_TARGET_EDGE / edge, 1000.0)
-        if abs(scale - 1.0) > 0.01:
-            return cairosvg.svg2png(bytestring=data, unsafe=False, scale=scale)
-        return first
+        tree = cairosvg.parser.Tree(bytestring=data, unsafe=False)
+        aspect = min(max(_svg_aspect(tree), 1 / 50), 50.0)
+        if aspect >= 1:
+            ow, oh = SVG_TARGET_EDGE, max(1, round(SVG_TARGET_EDGE / aspect))
+        else:
+            ow, oh = max(1, round(SVG_TARGET_EDGE * aspect)), SVG_TARGET_EDGE
+        return cairosvg.svg2png(bytestring=data, unsafe=False, output_width=ow, output_height=oh,
+                                parent_width=ow, parent_height=oh)
     except Exception as exc:  # cairosvg wirft sehr unterschiedliche Fehler
         raise ConversionError("SVG konnte nicht gelesen werden / could not read SVG") from exc
 
@@ -69,14 +102,15 @@ def to_png(data: bytes) -> bytes:
         data = _svg_to_png(data)
 
     try:
-        with warnings.catch_warnings():
-            warnings.simplefilter("error", Image.DecompressionBombWarning)
-            img = Image.open(io.BytesIO(data))
-            if img.format == "JPEG":
-                img.draft("RGB", (MAX_EDGE, MAX_EDGE))  # spart RAM bei Riesenfotos
-            img.seek(0)  # GIF/WebP/APNG: erstes Bild
-            img.load()
-    except (Image.DecompressionBombError, Image.DecompressionBombWarning) as exc:
+        img = Image.open(io.BytesIO(data))
+        # Ausdrücklich vor dem Dekodieren prüfen (kein globaler Warnfilter, der wäre nicht thread-sicher)
+        if img.width * img.height > MAX_PIXELS:
+            raise Image.DecompressionBombError(f"{img.width}x{img.height}")
+        if img.format == "JPEG":
+            img.draft("RGB", (MAX_EDGE, MAX_EDGE))  # spart RAM bei Riesenfotos
+        img.seek(0)  # GIF/WebP/APNG: erstes Bild
+        img.load()
+    except Image.DecompressionBombError as exc:
         raise ConversionError("Bild hat zu viele Pixel / image has too many pixels") from exc
     except UnidentifiedImageError as exc:
         raise ConversionError("Kein unterstütztes Bildformat / unsupported image format") from exc

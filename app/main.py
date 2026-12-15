@@ -37,6 +37,7 @@ app.mount("/static", StaticFiles(directory=STATIC), name="static")
 _slots = threading.BoundedSemaphore(PARALLEL)
 _hits: dict[str, deque] = defaultdict(deque)
 _hits_lock = threading.Lock()
+_last_sweep = 0.0
 
 
 def get_share() -> ShareClient:
@@ -52,17 +53,19 @@ def _client_ip(request: Request) -> str:
 
 
 def _rate_ok(ip: str) -> bool:
+    global _last_sweep
     now = time.monotonic()
     with _hits_lock:
+        if now - _last_sweep > 60:  # höchstens minütlich: abgelaufene IPs ganz entfernen
+            _last_sweep = now
+            for k in [k for k, v in _hits.items() if not v or now - v[-1] > RATE_WINDOW]:
+                del _hits[k]
         q = _hits[ip]
         while q and now - q[0] > RATE_WINDOW:
             q.popleft()
         if len(q) >= RATE_COUNT:
             return False
         q.append(now)
-        if len(_hits) > 10000:  # Speicher begrenzen
-            for k in [k for k, v in _hits.items() if not v]:
-                del _hits[k]
         return True
 
 
