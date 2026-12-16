@@ -57,7 +57,7 @@ Koordinatenvertrag Browser ↔ Server: siehe Kopf von `app/crop.py`.
   gezählt und **alle Motive dieses Formats abgewählt** (Freigabe weg, Stückzahl wieder 1): Für den nächsten
   Bogen muss jedes Motiv bewusst neu freigegeben werden. Motive des anderen Formats bleiben angewählt.
 - Ohne `ADMIN_PASSWORD` ist der Bereich offen (nur Testbetrieb – **vor dem Congress setzen**). Mit Passwort:
-  HTTP Basic Auth (Benutzername egal); nach 40 Fehlversuchen pro IP in 10 min gibt es 429, auch mit
+  HTTP Basic Auth (Benutzername = `ADMIN_USER`, wenn gesetzt, sonst egal); nach 40 Fehlversuchen pro IP in 10 min gibt es 429, auch mit
   richtigem Passwort. Ändernde Anfragen verlangen zusätzlich den Header `X-Buttoc-Admin: 1`.
 
 ## Druckformate

@@ -1,7 +1,7 @@
 """/admin: Motive prüfen, freigeben, Stückzahl setzen, Druckbogen als PDF.
 
-Ohne ADMIN_PASSWORD ist der Bereich offen (Testbetrieb). Mit Passwort: HTTP Basic Auth
-(Benutzername beliebig). Ändernde Anfragen verlangen zusätzlich den Header X-Buttoc-Admin: 1,
+Ohne ADMIN_PASSWORD ist der Bereich offen (Testbetrieb). Mit Passwort: HTTP Basic Auth;
+der Benutzername muss ADMIN_USER sein, wenn gesetzt, sonst ist er beliebig. Ändernde Anfragen verlangen zusätzlich den Header X-Buttoc-Admin: 1,
 damit fremde Seiten keine Formulare an /api/admin schicken können.
 """
 
@@ -26,6 +26,7 @@ log = logging.getLogger("buttoc.admin")
 
 def require_admin(request: Request) -> None:
     password = os.environ.get("ADMIN_PASSWORD", "")
+    user = os.environ.get("ADMIN_USER", "")
     if password:
         # Sperre vor dem Vergleich prüfen: nach RATE_COUNT Fehlversuchen pro IP im Zeitfenster
         # gibt es 429, auch mit richtigem Passwort – sonst ließe sich weiter raten.
@@ -36,8 +37,10 @@ def require_admin(request: Request) -> None:
         auth = request.headers.get("authorization", "")
         if auth.lower().startswith("basic "):
             try:
-                _user, _, given = base64.b64decode(auth[6:]).decode("utf-8").partition(":")
-                ok = secrets.compare_digest(given.encode(), password.encode())
+                given_user, _, given = base64.b64decode(auth[6:]).decode("utf-8").partition(":")
+                pw_ok = secrets.compare_digest(given.encode(), password.encode())
+                user_ok = secrets.compare_digest(given_user.encode(), user.encode()) if user else True
+                ok = pw_ok and user_ok
             except (binascii.Error, UnicodeDecodeError):
                 ok = False
         if not ok:

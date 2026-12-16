@@ -47,6 +47,7 @@ class FakeDetector:
 @pytest.fixture
 def client(tmp_path, monkeypatch):
     monkeypatch.delenv("ADMIN_PASSWORD", raising=False)
+    monkeypatch.delenv("ADMIN_USER", raising=False)
     main.app.state.share = FakeShare(taken={"belegt.png"})
     main.app.state.store = Store(tmp_path)
     main.app.state.detector = FakeDetector()
@@ -243,6 +244,16 @@ def test_admin_password(client, monkeypatch):
     assert client.get("/admin", headers={"Authorization": f"Basic {bad}"}).status_code == 401
     good = base64.b64encode(b"crew:geheim").decode()
     assert client.get("/admin", headers={"Authorization": f"Basic {good}"}).status_code == 200
+
+
+def test_admin_user_checked_when_set(client, monkeypatch):
+    monkeypatch.setenv("ADMIN_PASSWORD", "geheim")
+    monkeypatch.setenv("ADMIN_USER", "crew")
+    auth = lambda up: {"Authorization": "Basic " + base64.b64encode(up).decode()}  # noqa: E731
+    assert client.get("/admin", headers=auth(b"crew:geheim")).status_code == 200
+    assert client.get("/admin", headers=auth(b"andere:geheim")).status_code == 401
+    assert client.get("/admin", headers=auth(b"crew:falsch")).status_code == 401
+    assert client.get("/admin", headers=auth(b":geheim")).status_code == 401
 
 
 def test_admin_bruteforce_slowed(client, monkeypatch):

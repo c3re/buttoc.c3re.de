@@ -9,7 +9,7 @@ Stand: 2026-12-16 abends (Button-Studio: Kreis-Editor, /admin mit je einem PDF-K
 | Projektordner | `/opt/docker/buttoc/` (root:root) |
 | Compose | `/opt/docker/buttoc/docker-compose.yml` (= `deploy/docker-compose.yml` aus diesem Repo) |
 | Quelle | `/opt/docker/buttoc/buttoc/` = Git-Klon von `https://github.com/c3re/buttoc.c3re.de` (Build-Kontext) |
-| Geheimnis | `/opt/docker/buttoc/.env` (0600, root): `NC_SHARE_URL` = Nextcloud-Freigabelink, optional `ADMIN_PASSWORD`. **Nie ins Repo.** |
+| Geheimnis | `/opt/docker/buttoc/.env` (0600, root): `NC_SHARE_URL` = Nextcloud-Freigabelink, `ADMIN_USER` und `ADMIN_PASSWORD` (Admin-Login, gesetzt seit 16.12.). **Nie ins Repo.** |
 | Daten | `/opt/docker/buttoc/data/` → `/data` im Container (Besitzer UID 10001): `buttoc.db` (SQLite, Aufträge), `jobs/` (Druck-PNG + Vorschau), `work/` (Arbeitskopien, verfallen nach 1 h) |
 | Proxy | Traefik v3 (`/opt/docker/traefik`), Netz `traefik_proxy`, Router `buttoc`/`buttoc-secure`, Zertifikat über Resolver `http` (Let's Encrypt HTTP-01) |
 | Container | Dienst `app`, Port 8000 intern, `mem_limit: 2g`, `restart: always`, Healthcheck `/healthz` (schlägt fehl, wenn `/data` nicht beschreibbar ist) |
@@ -60,8 +60,9 @@ Logs enthalten nur Auftragsnummer, Wunschname, dpi, Prüftreffer und Dateinamen 
 
 ## Admin-Passwort
 
-`ADMIN_PASSWORD=…` in `/opt/docker/buttoc/.env` eintragen, dann `docker compose up -d`. Leer = `/admin` ist
-offen (nur für Tests; vor dem Aushängen des QR-Codes setzen). Benutzername beim Login ist egal.
+`ADMIN_PASSWORD=…` und optional `ADMIN_USER=…` in `/opt/docker/buttoc/.env` eintragen, dann `docker compose up -d`
+(liest `env_file` neu, erstellt den Container neu). Leeres Passwort = `/admin` ist offen (nur für Tests). Ohne
+`ADMIN_USER` ist der Benutzername beim Login egal. Werte stehen nur in der `.env`, nie im Repo.
 
 ## Daten sichern / leeren
 
