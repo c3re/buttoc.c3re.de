@@ -1,6 +1,6 @@
 # Server: buttoc.c3re.de auf wau02
 
-Stand: 2026-12-16 abends (Button-Studio: Kreis-Editor, /admin mit je einem PDF-Knopf für 59 und 25 mm, 59 mm nach Vorlage 12_2026 mit Ø 70, lokale Symbol-Erkennung)
+Stand: 2026-12-16 abends (Button-Studio: Kreis-Editor, /admin mit je einem PDF-Knopf für 59 und 25 mm, Raster nach Badgematic-Vorlagen, 59 mm mit Ø 70 ohne Beschnitt, lokale Symbol-Erkennung)
 
 | | |
 |---|---|
@@ -128,5 +128,9 @@ Traefik oder anderen Compose-Dateien).
   groß). 11 Klassen, keine Telemetrie-Zeile. Von außen: `healthz` ok, `admin.html`, `admin.js`, `style.css`
   byte-gleich mit dem Repo. Bewusst kein PDF auf live erzeugt (würde freigegebene Motive als gedruckt markieren);
   der erste echte Bogen ist zugleich der Probedruck: Kreise müssen auf der Ø-70-Perforation liegen, sonst Versatz x/y.
+- **2026-12-16 abends, Raster nach Badgematic-Originalen** (Commit e948818, eine sudo-Sitzung, auf Wunsch sofort):
+  25 mm jetzt y 46/108/170/232 (vorher 107,9/169,73/231,67 aus der Affinity-Zeichnung), 59 mm unverändert
+  bestätigt; `admin.html` lädt `style.css`/`admin.js` mit `?v=20261216b` (keine Cache-Header auf `/static`).
+  Klon 6367954 → e948818, healthy, 11 Klassen, keine Telemetrie-Zeile; von außen Assets byte-gleich mit dem Repo.
 - Sicherheits-Schnellprüfung 15.12.: offen bleibt `ADMIN_PASSWORD` (vor dem Congress setzen) und die Bestätigung,
   dass Traefik `X-Forwarded-For` von außen verwirft (Rate-Limit/Admin-Sperre hängen daran).
