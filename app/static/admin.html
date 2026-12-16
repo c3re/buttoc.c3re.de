@@ -24,19 +24,27 @@
     <section class="box">
       <h2 class="box-title"><span>Druckbogen</span> <span class="star" aria-hidden="true">★</span></h2>
       <div class="box-body">
-        <p id="print-summary" class="print-summary">–</p>
+        <div class="print-sizes">
+          <div class="print-size">
+            <h3 class="print-size-title">Große Buttons · 59 mm</h3>
+            <p id="summary-59" class="print-summary">–</p>
+            <label class="field">
+              <span class="label">Erster Platz</span>
+              <select id="start-59" data-size="59"></select>
+            </label>
+            <button id="pdf-59" class="btn make-pdf" type="button" data-size="59">PDF große Buttons</button>
+          </div>
+          <div class="print-size">
+            <h3 class="print-size-title">Kleine Buttons · 25 mm</h3>
+            <p id="summary-25" class="print-summary">–</p>
+            <label class="field">
+              <span class="label">Erster Platz</span>
+              <select id="start-25" data-size="25"></select>
+            </label>
+            <button id="pdf-25" class="btn make-pdf" type="button" data-size="25">PDF kleine Buttons</button>
+          </div>
+        </div>
         <div class="print-grid">
-          <label class="field">
-            <span class="label">Format</span>
-            <select id="size">
-              <option value="59">groß · 59 mm</option>
-              <option value="25">klein · 25 mm</option>
-            </select>
-          </label>
-          <label class="field">
-            <span class="label">Erster Platz</span>
-            <select id="start-slot"></select>
-          </label>
           <label class="field">
             <span class="label">Versatz x (mm)</span>
             <input id="dx" type="number" step="0.1" min="-10" max="10" value="0" inputmode="decimal">
@@ -46,8 +54,7 @@
             <input id="dy" type="number" step="0.1" min="-10" max="10" value="0" inputmode="decimal">
           </label>
         </div>
-        <button id="make-pdf" class="btn" type="button">PDF erstellen</button>
-        <p class="hint">Ins PDF kommen nur freigegebene Motive der gewählten Größe – Papier für dieses Format einlegen.
+        <p class="hint">Jeder Knopf nimmt nur freigegebene Motive seiner Größe – passendes Papier einlegen.
           Im PDF-Viewer mit <strong>100 % / „Tatsächliche Größe“</strong> drucken, nicht „An Seite anpassen“.
           Danach gelten die Buttons als gedruckt; nachdrucken = Stückzahl wieder setzen.
           Versatz: positiv = nach rechts / unten.</p>
@@ -73,19 +80,19 @@
         <h3 class="job-name"></h3>
         <p class="job-meta"></p>
         <p class="badges"></p>
-        <div class="job-actions">
-          <button class="btn btn-small approve" type="button"></button>
-          <div class="size-toggle" role="group" aria-label="Button-Größe">
-            <button type="button" data-size="59">groß · 59</button>
-            <button type="button" data-size="25">klein · 25</button>
-          </div>
-          <div class="stepper" aria-label="Stückzahl">
-            <button class="minus" type="button" aria-label="weniger">−</button>
-            <input class="copies" type="number" min="0" max="999" inputmode="numeric" aria-label="Stückzahl">
-            <button class="plus" type="button" aria-label="mehr">+</button>
-          </div>
-          <button class="btn btn-small btn-quiet delete" type="button">Löschen</button>
+      </div>
+      <div class="job-actions">
+        <button class="btn btn-small approve" type="button"></button>
+        <div class="size-toggle" role="group" aria-label="Button-Größe">
+          <button type="button" data-size="59">groß · 59</button>
+          <button type="button" data-size="25">klein · 25</button>
         </div>
+        <div class="stepper" aria-label="Stückzahl">
+          <button class="minus" type="button" aria-label="weniger">−</button>
+          <input class="copies" type="number" min="0" max="999" inputmode="numeric" aria-label="Stückzahl">
+          <button class="plus" type="button" aria-label="mehr">+</button>
+        </div>
+        <button class="btn btn-small btn-quiet delete" type="button">Löschen</button>
       </div>
     </article>
   </template>

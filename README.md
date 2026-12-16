@@ -47,9 +47,10 @@ Koordinatenvertrag Browser ↔ Server: siehe Kopf von `app/crop.py`.
 - Liste aller Motive mit Vorschau (Klick = volle Auflösung), Namenssuche, Filter Neu/Freigegeben.
 - **Freigeben**, **Größe** (groß 59 / klein 25, Standard groß), **Stückzahl** (Standard 1), **Löschen**
   (lokal und in der Nextcloud).
-- **PDF erstellen:** Format wählen (59 oder 25 mm); ins PDF kommen alle freigegebenen Motive **dieser Größe**
-  mit Stückzahl > 0, nacheinander auf die Plätze (6 bzw. 12), mehrere Seiten nach Bedarf. Optional erster
-  Platz (für angebrochene Bögen) und Versatz x/y in mm zum Justieren. Der Dateiname nennt das Format
+- **Druckbogen:** zwei Knöpfe, **PDF große Buttons** (59 mm) und **PDF kleine Buttons** (25 mm), jeweils mit
+  Übersicht und eigenem „Erster Platz“ (für angebrochene Bögen). Ins PDF kommen alle freigegebenen Motive
+  **dieser Größe** mit Stückzahl > 0, nacheinander auf die Plätze (6 bzw. 12), mehrere Seiten nach Bedarf.
+  Versatz x/y in mm zum Justieren gilt für beide. Der Dateiname nennt das Format
   (`buttoc-<Zeit>-25mm-13x.pdf`), damit das richtige Papier eingelegt wird.
   **Keine Linien oder Marken.** Im PDF ist `PrintScaling=None` gesetzt;
   trotzdem im Druckdialog **100 % / Tatsächliche Größe** wählen. Nach dem PDF gelten die Buttons als
