@@ -128,7 +128,7 @@ Traefik oder anderen Compose-Dateien).
   Clip Ø 70 (vorher Ø 72 mit Beschnitt), 25 mm Ø 32,91. `jobs.size` per `ALTER TABLE` angelegt (5 Aufträge, alle
   groß). 11 Klassen, keine Telemetrie-Zeile. Von außen: `healthz` ok, `admin.html`, `admin.js`, `style.css`
   byte-gleich mit dem Repo. Bewusst kein PDF auf live erzeugt (würde freigegebene Motive als gedruckt markieren);
-  der erste echte Bogen ist zugleich der Probedruck: Kreise müssen auf der Ø-70-Perforation liegen, sonst Versatz x/y.
+  der erste echte Bogen ist zugleich der Probedruck: Kreise müssen auf der Ø-70-Perforation liegen.
 - **2026-12-16 abends, Raster nach Badgematic-Originalen** (Commit e948818, eine sudo-Sitzung, auf Wunsch sofort):
   25 mm jetzt y 46/108/170/232 (vorher 107,9/169,73/231,67 aus der Affinity-Zeichnung), 59 mm unverändert
   bestätigt; `admin.html` lädt `style.css`/`admin.js` mit `?v=20261216b` (keine Cache-Header auf `/static`).
@@ -142,5 +142,7 @@ Traefik oder anderen Compose-Dateien).
   `.env.bak-adminuser-*`, beide 0600 root). Benutzername wird jetzt geprüft, wenn `ADMIN_USER` gesetzt ist.
   „Freigeben“ heißt im Admin „Auswählen“. Klon 0d86b01 → 5fe81d6, healthy, keine Telemetrie-Zeile.
   Von außen: ohne Login 401, falscher Benutzer oder falsches Passwort 401, richtiger Login 200, `protected: true`.
+- **2026-12-16 abends, Versatz-Felder raus** (Commit 3fb038d, eine sudo-Sitzung): Admin ohne „Versatz x/y“ (API nimmt
+  `dx`/`dy` weiter an). Klon 5fe81d6 → 3fb038d, healthy, keine Telemetrie-Zeile; von außen `admin.js` byte-gleich.
 - Sicherheits-Schnellprüfung 15.12.: `ADMIN_PASSWORD` ist seit 16.12. gesetzt; offen bleibt die Bestätigung,
   dass Traefik `X-Forwarded-For` von außen verwirft (Rate-Limit/Admin-Sperre hängen daran).
