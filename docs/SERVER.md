@@ -132,5 +132,9 @@ Traefik oder anderen Compose-Dateien).
   25 mm jetzt y 46/108/170/232 (vorher 107,9/169,73/231,67 aus der Affinity-Zeichnung), 59 mm unverändert
   bestätigt; `admin.html` lädt `style.css`/`admin.js` mit `?v=20261216b` (keine Cache-Header auf `/static`).
   Klon 6367954 → e948818, healthy, 11 Klassen, keine Telemetrie-Zeile; von außen Assets byte-gleich mit dem Repo.
+- **2026-12-16 abends, nach dem PDF abwählen** (Commit 0d86b01, eine sudo-Sitzung, auf Wunsch sofort): nach jedem
+  Druckbogen verlieren alle Motive der gedruckten Größe ihre Freigabe (Stückzahl 1); kein Schema-Change.
+  Klon e948818 → 0d86b01, healthy, 11 Klassen, keine Telemetrie-Zeile, Assets `?v=20261216c` live.
+  Die fünf alten Testmotive stehen noch auf „freigegeben, Stückzahl 0“ und werden beim nächsten 59-mm-Bogen mit abgewählt.
 - Sicherheits-Schnellprüfung 15.12.: offen bleibt `ADMIN_PASSWORD` (vor dem Congress setzen) und die Bestätigung,
   dass Traefik `X-Forwarded-For` von außen verwirft (Rate-Limit/Admin-Sperre hängen daran).
