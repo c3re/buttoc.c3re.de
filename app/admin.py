@@ -1,4 +1,4 @@
-"""/admin: Motive prüfen, freigeben, Stückzahl setzen, Druckbogen als PDF.
+"""/admin: Motive prüfen, auswählen, Stückzahl setzen, Druckbogen als PDF.
 
 Ohne ADMIN_PASSWORD ist der Bereich offen (Testbetrieb). Mit Passwort: HTTP Basic Auth;
 der Benutzername muss ADMIN_USER sein, wenn gesetzt, sonst ist er beliebig. Ändernde Anfragen verlangen zusätzlich den Header X-Buttoc-Admin: 1,
@@ -142,7 +142,7 @@ async def make_pdf(request: Request):
     # nur die gewählte Größe; mark_printed wählt danach alles dieser Größe ab (Freigabe weg)
     jobs = [j for j in reversed(store.list_jobs()) if j.status == "approved" and j.copies > 0 and j.size == fmt.key]
     if not jobs:
-        return error(400, f"Nichts zu drucken in {fmt.key} mm: erst Motive freigeben, Größe und Stückzahl setzen.")
+        return error(400, f"Nichts zu drucken in {fmt.key} mm: erst Motive auswählen, Größe und Stückzahl setzen.")
     pages = layout([(j.id, j.copies) for j in jobs], body.start_slot, len(fmt.slots_mm))
     data = build_pdf(pages, store.png_path, body.dx, body.dy, title=f"buttoc Druckbogen {fmt.key} mm", size=fmt.key)
     store.mark_printed({j.id: j.copies for j in jobs}, fmt.key)

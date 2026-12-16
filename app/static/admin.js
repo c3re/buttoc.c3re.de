@@ -1,4 +1,4 @@
-/* buttoc admin: Motive prüfen, freigeben, Stückzahl, Druckbogen. */
+/* buttoc admin: Motive prüfen, auswählen, Stückzahl, Druckbogen. */
 (() => {
   "use strict";
   const $ = (id) => document.getElementById(id);
@@ -71,7 +71,7 @@
       const pages = n ? Math.ceil((n + start) / SLOTS[size].length) : 0;
       $("summary-" + size).textContent = n
         ? `${n} Button${n === 1 ? "" : "s"} aus ${todo.length} Motiv${todo.length === 1 ? "" : "en"} → ${pages} Seite${pages === 1 ? "" : "n"} A4`
-        : "Nichts offen: Motive freigeben, Größe und Stückzahl setzen.";
+        : "Nichts offen: Motive auswählen, Größe und Stückzahl setzen.";
       if (!busy) $("pdf-" + size).disabled = !n;
     }
 
@@ -98,7 +98,7 @@
         : badge(`${dpi} dpi · niedrige Auflösung`, "low"));
       if (!j.cloud) b.appendChild(badge("nicht in Nextcloud", "warn"));
       const approve = el.querySelector(".approve");
-      approve.textContent = j.status === "approved" ? "✓ Freigegeben" : "Freigeben";
+      approve.textContent = j.status === "approved" ? "✓ Ausgewählt" : "Auswählen";
       approve.classList.toggle("btn-quiet", j.status !== "approved");
       approve.addEventListener("click", () => patch(j, { status: j.status === "approved" ? "new" : "approved" }));
       el.querySelectorAll(".size-toggle button").forEach((sb) => {

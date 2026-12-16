@@ -171,8 +171,8 @@ class Store:
 
     def mark_printed(self, counts: dict[int, int], size: str) -> None:
         """Nach dem Druckbogen: Zähler erhöhen und alles dieser Größe abwählen (Freigabe weg, Stückzahl 1 wie
-        bei neuen Motiven), damit für den nächsten Bogen bewusst neu freigegeben wird. Gedruckte und in dieser
-        Größe freigegebene mit Stückzahl 0; andere Größe bleibt unberührt."""
+        bei neuen Motiven), damit für den nächsten Bogen bewusst neu ausgewählt wird. Gedruckte und in dieser
+        Größe ausgewählte mit Stückzahl 0; andere Größe bleibt unberührt."""
         with self._lock:
             for jid, n in counts.items():
                 self._db.execute("UPDATE jobs SET printed = printed + ?, status = 'new', copies = 1 WHERE id = ?",

@@ -7,7 +7,7 @@
   <meta name="robots" content="noindex, nofollow">
   <title>Admin · Button Operation Center</title>
   <link rel="icon" href="/static/img/logo.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/static/style.css?v=20261216c">
+  <link rel="stylesheet" href="/static/style.css?v=20261216d">
 </head>
 <body class="admin">
   <main class="wrap wide">
@@ -54,9 +54,9 @@
             <input id="dy" type="number" step="0.1" min="-10" max="10" value="0" inputmode="decimal">
           </label>
         </div>
-        <p class="hint">Jeder Knopf nimmt nur freigegebene Motive seiner Größe – passendes Papier einlegen.
+        <p class="hint">Jeder Knopf nimmt nur ausgewählte Motive seiner Größe – passendes Papier einlegen.
           Im PDF-Viewer mit <strong>100 % / „Tatsächliche Größe“</strong> drucken, nicht „An Seite anpassen“.
-          Nach dem PDF sind alle Motive dieser Größe wieder abgewählt: für den nächsten Bogen neu freigeben.
+          Nach dem PDF sind alle Motive dieser Größe wieder abgewählt: für den nächsten Bogen neu auswählen.
           Versatz: positiv = nach rechts / unten.</p>
         <p id="pdf-status" class="status" role="status" aria-live="polite"></p>
       </div>
@@ -67,7 +67,7 @@
     <div class="filter" role="tablist">
       <button class="tab" data-filter="all" role="tab">Alle <span id="count-all"></span></button>
       <button class="tab" data-filter="new" role="tab">Neu <span id="count-new"></span></button>
-      <button class="tab" data-filter="approved" role="tab">Freigegeben <span id="count-approved"></span></button>
+      <button class="tab" data-filter="approved" role="tab">Ausgewählt <span id="count-approved"></span></button>
       <button id="cloud-retry" class="tab" type="button" hidden>Nextcloud nachholen</button>
     </div>
     <p id="list-status" class="status" role="status" aria-live="polite"></p>
@@ -96,6 +96,6 @@
       </div>
     </article>
   </template>
-  <script src="/static/admin.js?v=20261216c" defer></script>
+  <script src="/static/admin.js?v=20261216d" defer></script>
 </body>
 </html>

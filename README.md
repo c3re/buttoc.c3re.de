@@ -44,18 +44,18 @@ Koordinatenvertrag Browser ↔ Server: siehe Kopf von `app/crop.py`.
 
 ## Admin (`/admin`)
 
-- Liste aller Motive mit Vorschau (Klick = volle Auflösung), Namenssuche, Filter Neu/Freigegeben.
-- **Freigeben**, **Größe** (groß 59 / klein 25, Standard groß), **Stückzahl** (Standard 1), **Löschen**
+- Liste aller Motive mit Vorschau (Klick = volle Auflösung), Namenssuche, Filter Neu/Ausgewählt.
+- **Auswählen** (früher „Freigeben“), **Größe** (groß 59 / klein 25, Standard groß), **Stückzahl** (Standard 1), **Löschen**
   (lokal und in der Nextcloud).
 - **Druckbogen:** zwei Knöpfe, **PDF große Buttons** (59 mm) und **PDF kleine Buttons** (25 mm), jeweils mit
-  Übersicht und eigenem „Erster Platz“ (für angebrochene Bögen). Ins PDF kommen alle freigegebenen Motive
+  Übersicht und eigenem „Erster Platz“ (für angebrochene Bögen). Ins PDF kommen alle ausgewählten Motive
   **dieser Größe** mit Stückzahl > 0, nacheinander auf die Plätze (6 bzw. 12), mehrere Seiten nach Bedarf.
   Versatz x/y in mm zum Justieren gilt für beide. Der Dateiname nennt das Format
   (`buttoc-<Zeit>-25mm-13x.pdf`), damit das richtige Papier eingelegt wird.
   **Keine Linien oder Marken.** Im PDF ist `PrintScaling=None` gesetzt;
   trotzdem im Druckdialog **100 % / Tatsächliche Größe** wählen. Nach dem PDF werden die gedruckten Buttons
-  gezählt und **alle Motive dieses Formats abgewählt** (Freigabe weg, Stückzahl wieder 1): Für den nächsten
-  Bogen muss jedes Motiv bewusst neu freigegeben werden. Motive des anderen Formats bleiben angewählt.
+  gezählt und **alle Motive dieses Formats abgewählt** (Auswahl weg, Stückzahl wieder 1): Für den nächsten
+  Bogen muss jedes Motiv bewusst neu ausgewählt werden. Motive des anderen Formats bleiben ausgewählt.
 - Ohne `ADMIN_PASSWORD` ist der Bereich offen (nur Testbetrieb – **vor dem Congress setzen**). Mit Passwort:
   HTTP Basic Auth (Benutzername = `ADMIN_USER`, wenn gesetzt, sonst egal); nach 40 Fehlversuchen pro IP in 10 min gibt es 429, auch mit
   richtigem Passwort. Ändernde Anfragen verlangen zusätzlich den Header `X-Buttoc-Admin: 1`.
@@ -90,7 +90,7 @@ im Dockerfile und erzwungen in `app/detect.py`).
 Trainiert mit `tools/hate_detector/train.py` auf dem Roboflow-Universe-Datensatz
 [„hate symbol“ von SeraCV](https://universe.roboflow.com/seracv/hate-symbol) (Version 3, **CC BY 4.0**).
 Gemeldet werden alle Klassen außer „Antifa“ (Vorgabe c3RE: wird mitgelernt, aber nie gemeldet).
-Treffer werden im Admin markiert, nicht automatisch gelöscht; gedruckt wird nur, was die Crew freigegeben
+Treffer werden im Admin markiert, nicht automatisch gelöscht; gedruckt wird nur, was die Crew ausgewählt
 hat. Fehlt das Modell, zeigt der Admin „Prüfung aus“. Messwerte, Grenzen (u. a. schwächere
 Hakenkreuz-Erkennung als das erste Modell) und Training: [models/README.md](models/README.md).
 
