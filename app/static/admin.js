@@ -152,8 +152,7 @@
     try {
       const r = await fetch("/api/admin/pdf", {
         method: "POST", headers: H, credentials: "same-origin",
-        body: JSON.stringify({ size, start_slot: Number($("start-" + size).value),
-          dx: Number($("dx").value) || 0, dy: Number($("dy").value) || 0 }),
+        body: JSON.stringify({ size, start_slot: Number($("start-" + size).value) }),
       });
       if (!r.ok) { let j = null; try { j = await r.json(); } catch (_) { /* */ } throw new Error((j && j.error) || `HTTP ${r.status}`); }
       const blob = await r.blob();

@@ -50,7 +50,7 @@ Koordinatenvertrag Browser ↔ Server: siehe Kopf von `app/crop.py`.
 - **Druckbogen:** zwei Knöpfe, **PDF große Buttons** (59 mm) und **PDF kleine Buttons** (25 mm), jeweils mit
   Übersicht und eigenem „Erster Platz“ (für angebrochene Bögen). Ins PDF kommen alle ausgewählten Motive
   **dieser Größe** mit Stückzahl > 0, nacheinander auf die Plätze (6 bzw. 12), mehrere Seiten nach Bedarf.
-  Versatz x/y in mm zum Justieren gilt für beide. Der Dateiname nennt das Format
+  Kein Versatz-Feld im Admin; die API (`/api/admin/pdf`) nimmt `dx`/`dy` in mm aber noch an. Der Dateiname nennt das Format
   (`buttoc-<Zeit>-25mm-13x.pdf`), damit das richtige Papier eingelegt wird.
   **Keine Linien oder Marken.** Im PDF ist `PrintScaling=None` gesetzt;
   trotzdem im Druckdialog **100 % / Tatsächliche Größe** wählen. Nach dem PDF werden die gedruckten Buttons
@@ -77,7 +77,7 @@ Quelle sind die Maßangaben der Badgematic-Originale (Silhouette Studio, https:/
 die Stanzung des „Bedruck mich“-Papiers beschreiben; die eingebettete Geometrie ist binär, die Vorschau zu grob
 zum Nachmessen. Gegengeprüft mit den Affinity-Vorlagen: Die 59-mm-Vorlage („mehrfachnutzen button 59 mm 12_2026.pdf“) ist ein Affinity-Export auf 210,14 × 297,01 mm; ihre Kreise liegen bei
 x 55,07/155,07 (waagerecht mittig), y 54,96/144,96/234,96, auf echtem A4 also 55/155 × 55/145/235 (Abweichung ≤ 0,07 mm, per Render-
-Vergleich geprüft). Ein Druckversatz landet damit direkt an der Perforation – mit Versatz x/y ausgleichen.
+Vergleich geprüft). Ein Druckversatz landet damit direkt an der Perforation.
 Die 25-mm-Affinity-Vorlage („VORLAGE 1–3 mehrfachnutzen button 25mm 12_2026.pdf“) zeichnet y 107,9/169,73/231,67,
 beschriftet aber selbst „30 mm“ – gedruckt wird nach der Beschriftung bzw. Badgematic (≤ 0,33 mm Unterschied). Die Vorlage nennt außerdem „Motivgröße 23 mm“: Wichtiges, das im Editor ganz am
 Ø-55-Ring liegt, sitzt beim kleinen Button knapp an der Kante der Vorderseite.
