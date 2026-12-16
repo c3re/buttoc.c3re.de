@@ -16,7 +16,8 @@ lokale Hate-Symbol-Erkennung (onnxruntime), Kopie in eine Nextcloud-Freigabe per
 - Spendenbox (Fertig-Seite): Bankdaten in `tools/girocode.py` und `index.html` gleich halten, GiroCode-SVG neu
   erzeugen (`.venv/bin/python tools/girocode.py`); Spende bleibt freiwillig, kein Betrag im QR, kein Zahlungsdienst.
 - Im Druck-PDF keine Linien/Marken (Papier ist vorperforiert). Klasse „Antifa“ wird nie gemeldet.
-- 25 mm = dasselbe PNG verkleinert (Ø 70 → Ø 32), Editor/`crop.py` bleiben im 59-mm-Maß; Raster in `app/pdf.py` `FORMATS`.
+- 59 mm: PNG (Quadrat um Ø 72) in Originalgröße, Clip Ø 70 wie in der Vorlage „mehrfachnutzen button 59 mm 12_2026.pdf“.
+  25 mm = dasselbe PNG verkleinert (Ø 70 → Ø 32), Editor/`crop.py` bleiben im 59-mm-Maß; Raster in `app/pdf.py` `FORMATS`.
 - DB-Schema nur additiv ändern und in `Store.__init__` per `ALTER TABLE` nachziehen (Live-DB auf wau02 bleibt bestehen).
 - `compose`-Änderungen brauchen einen manuellen Schritt auf wau02 (Kopie außerhalb des Klons), siehe docs/SERVER.md.
 - Design: 40C3-Styleguide (Palette, Jersey 10 + Hack). Eingabefelder ≥ 16 px (iOS-Zoom).

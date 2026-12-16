@@ -61,15 +61,19 @@ Koordinatenvertrag Browser ↔ Server: siehe Kopf von `app/crop.py`.
 ## Druckformate
 
 Ein Motiv, zwei Größen: Der Editor arbeitet immer im 59-mm-Maß (Ø 70 Rand, Ø 55 sichtbar), gespeichert wird
-das Quadrat um Ø 72 mm. Für 25 mm wird dasselbe PNG maßstäblich verkleinert (Faktor 32/70), sodass der
+das Quadrat um Ø 72 mm. Für 59 mm wird es in Originalgröße gedruckt, aber wie in der Vorlage genau auf den
+Ø-70-Kreis beschnitten (kein Beschnittrand mehr). Für 25 mm wird dasselbe PNG maßstäblich verkleinert (Faktor 32/70), sodass der
 Ø-70-Schnittkreis auf den Ø-32-Stanzkreis fällt und der sichtbare Ø-55-Bereich auf die Ø-25-Vorderseite
 (55/70 ≈ 25/32). Raster in `app/pdf.py` (`FORMATS`), Mittelpunkte in mm ab oben links:
 
 | Format | Vorlage | Plätze | Mittelpunkte | gedruckt |
 |---|---|---|---|---|
-| 59 mm | c3RE „Buttons 59mm template.svg“ | 6 (2 × 3) | x 55/155, y 55/145/235 | Ø 72 (70 + 1 mm Beschnitt) |
+| 59 mm | „mehrfachnutzen button 59 mm 12_2026.pdf“ (Seite 1) | 6 (2 × 3) | x 55/155, y 55/145/235 | Ø 70, kein Beschnitt |
 | 25 mm | „VORLAGE 1–3 mehrfachnutzen button 25mm 12_2026.pdf“ | 12 (3 × 4) | x 46/108/170, y 46/107,9/169,73/231,67 | Ø 32,9 (Stanzkreis 32, Vorderseite 25) |
 
+Die 59-mm-Vorlage ist ein Affinity-Export auf 210,14 × 297,01 mm; ihre Kreise liegen bei
+x 55,07/155,07 (waagerecht mittig), y 54,96/144,96/234,96, auf echtem A4 also 55/155 × 55/145/235 (Abweichung ≤ 0,07 mm, per Render-
+Vergleich geprüft). Ein Druckversatz landet damit direkt an der Perforation – mit Versatz x/y ausgleichen.
 Die y-Werte für 25 mm sind aus der Vorlage gemessen; ihre Beschriftung („30 mm“ Abstand) ergäbe 108/170/232
 (Abweichung ≤ 0,33 mm). Die Vorlage nennt außerdem „Motivgröße 23 mm“: Wichtiges, das im Editor ganz am
 Ø-55-Ring liegt, sitzt beim kleinen Button knapp an der Kante der Vorderseite.

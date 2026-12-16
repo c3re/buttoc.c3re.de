@@ -47,13 +47,16 @@ def test_pdf_pages_and_size(pngs):
 
 
 def test_formats_match_templates():
-    # 59 mm: c3RE-Vorlage „Buttons 59mm template.svg“; 25 mm: „VORLAGE 1–3 mehrfachnutzen button 25mm 12_2026.pdf“
-    assert len(FORMATS["59"].slots_mm) == 6 and FORMATS["59"].print_mm == 72
+    # 59 mm: „mehrfachnutzen button 59 mm 12_2026.pdf“; 25 mm: „VORLAGE 1–3 mehrfachnutzen button 25mm 12_2026.pdf“
+    small = FORMATS["59"]
+    assert small.slots_mm == ((55, 55), (155, 55), (55, 145), (155, 145), (55, 235), (155, 235))
+    # Kreis Ø 70 wie in der Vorlage, kein Beschnitt; Motiv bleibt im Editor-Maß (PNG = Quadrat um Ø 72)
+    assert small.clip_mm == 70 and small.print_mm == 72
     big = FORMATS["25"]
     assert len(big.slots_mm) == 12
     assert big.slots_mm[0] == (46, 46) and big.slots_mm[2] == (170, 46) and big.slots_mm[11] == (170, 231.67)
     # Motiv maßstäblich: 70-mm-Schnittkreis des Editors → 32-mm-Stanzkreis
-    assert big.print_mm == pytest.approx(72 * 32 / 70)
+    assert big.print_mm == pytest.approx(72 * 32 / 70) and big.clip_mm == big.print_mm
 
 
 def test_layout_twelve_slots():
@@ -81,3 +84,12 @@ def test_pdf_image_position(pngs, size, slot, tmp_path):
     assert x == pytest.approx((cx - d / 2 + 0.5) * MM, abs=0.05)
     assert y == pytest.approx((297 - cy - d / 2 + 1.0) * MM, abs=0.05)
     assert " re " not in content and " S\n" not in content  # keine Linien/Rahmen
+    # Clip-Kreis („n … m … c … W* n“): Ausdehnung = clip_mm, Mitte = Platz
+    clip = re.search(r"\bn ([^W]+?) W\*? n", content)
+    assert clip, content
+    nums = [float(v) for v in re.findall(r"-?[\d.]+", clip.group(1))]
+    xs, ys = nums[0::2], nums[1::2]
+    assert max(xs) - min(xs) == pytest.approx(fmt.clip_mm * MM, abs=0.05)
+    assert max(ys) - min(ys) == pytest.approx(fmt.clip_mm * MM, abs=0.05)
+    assert (max(xs) + min(xs)) / 2 == pytest.approx((cx + 0.5) * MM, abs=0.05)
+    assert (max(ys) + min(ys)) / 2 == pytest.approx((297 - cy + 1.0) * MM, abs=0.05)
