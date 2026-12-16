@@ -14,6 +14,7 @@ from PIL import Image
 
 TOKEN_RE = re.compile(r"^[A-Za-z0-9_-]{20,64}$")
 STATUSES = ("new", "approved")
+SIZES = ("59", "25")  # Button-Ø in mm, siehe app/pdf.py FORMATS
 
 
 @dataclass
@@ -28,6 +29,7 @@ class Job:
     copies: int = 1
     printed: int = 0
     cloud: str | None = None
+    size: str = "59"
 
     def as_dict(self) -> dict:
         return asdict(self)
@@ -50,7 +52,11 @@ class Store:
             id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, created REAL NOT NULL,
             dpi REAL NOT NULL, sharp REAL NOT NULL, flags TEXT NOT NULL DEFAULT '[]',
             status TEXT NOT NULL DEFAULT 'new', copies INTEGER NOT NULL DEFAULT 1,
-            printed INTEGER NOT NULL DEFAULT 0, cloud TEXT)""")
+            printed INTEGER NOT NULL DEFAULT 0, cloud TEXT, size TEXT NOT NULL DEFAULT '59')""")
+        # Datenbanken von vor dem 25-mm-Format (Stand 2026-12-15) bekommen die Spalte nachträglich
+        cols = {r["name"] for r in self._db.execute("PRAGMA table_info(jobs)")}
+        if "size" not in cols:
+            self._db.execute("ALTER TABLE jobs ADD COLUMN size TEXT NOT NULL DEFAULT '59'")
 
     # ---------- Arbeitskopien ----------
 
@@ -145,9 +151,11 @@ class Store:
         return [self._row(r) for r in rows]
 
     def update_job(self, jid: int, status: str | None = None, copies: int | None = None,
-                   cloud: str | None = None) -> Job | None:
+                   cloud: str | None = None, size: str | None = None) -> Job | None:
         if status is not None and status not in STATUSES:
             raise ValueError("status")
+        if size is not None and size not in SIZES:
+            raise ValueError("size")
         if copies is not None and not 0 <= copies <= 999:
             raise ValueError("copies")
         with self._lock:
@@ -157,6 +165,8 @@ class Store:
                 self._db.execute("UPDATE jobs SET copies = ? WHERE id = ?", (copies, int(jid)))
             if cloud is not None:
                 self._db.execute("UPDATE jobs SET cloud = ? WHERE id = ?", (cloud, int(jid)))
+            if size is not None:
+                self._db.execute("UPDATE jobs SET size = ? WHERE id = ?", (size, int(jid)))
         return self.get_job(jid)
 
     def mark_printed(self, counts: dict[int, int]) -> None:

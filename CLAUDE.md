@@ -1,8 +1,8 @@
 # buttoc.c3re.de
 
-Button-Studio für die c3RE-Buttonmaschine auf dem 40C3: Kreis-Editor (Canvas), /admin mit Freigabe und
-A4-PDF (reportlab) im Raster der 59-mm-Vorlage, lokale Hate-Symbol-Erkennung (onnxruntime), Kopie in eine
-Nextcloud-Freigabe per WebDAV. Überblick: README.md, Betrieb: docs/SERVER.md.
+Button-Studio für die c3RE-Buttonmaschinen auf dem 40C3: Kreis-Editor (Canvas), /admin mit Freigabe und
+A4-PDF (reportlab) im Raster der 59-mm-Vorlage (6 Plätze) oder 25-mm-Vorlage (12 Plätze, Größe pro Motiv),
+lokale Hate-Symbol-Erkennung (onnxruntime), Kopie in eine Nextcloud-Freigabe per WebDAV. Überblick: README.md, Betrieb: docs/SERVER.md.
 
 - Tests: `DYLD_FALLBACK_LIBRARY_PATH=/opt/homebrew/lib .venv/bin/python -m pytest -q` (macOS braucht cairo aus Homebrew).
 - Deploy: Push auf `main` → c3re-Updater auf wau02 baut nachts neu. Sofort: siehe docs/SERVER.md.
@@ -16,6 +16,8 @@ Nextcloud-Freigabe per WebDAV. Überblick: README.md, Betrieb: docs/SERVER.md.
 - Spendenbox (Fertig-Seite): Bankdaten in `tools/girocode.py` und `index.html` gleich halten, GiroCode-SVG neu
   erzeugen (`.venv/bin/python tools/girocode.py`); Spende bleibt freiwillig, kein Betrag im QR, kein Zahlungsdienst.
 - Im Druck-PDF keine Linien/Marken (Papier ist vorperforiert). Klasse „Antifa“ wird nie gemeldet.
+- 25 mm = dasselbe PNG verkleinert (Ø 70 → Ø 32), Editor/`crop.py` bleiben im 59-mm-Maß; Raster in `app/pdf.py` `FORMATS`.
+- DB-Schema nur additiv ändern und in `Store.__init__` per `ALTER TABLE` nachziehen (Live-DB auf wau02 bleibt bestehen).
 - `compose`-Änderungen brauchen einen manuellen Schritt auf wau02 (Kopie außerhalb des Klons), siehe docs/SERVER.md.
 - Design: 40C3-Styleguide (Palette, Jersey 10 + Hack). Eingabefelder ≥ 16 px (iOS-Zoom).
 

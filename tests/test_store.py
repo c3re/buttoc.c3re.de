@@ -27,7 +27,31 @@ def test_job_lifecycle(store):
     assert store.get_job(j.id) is None and not store.png_path(j.id).exists()
 
 
-@pytest.mark.parametrize("kw", [{"status": "kaputt"}, {"copies": -1}, {"copies": 1000}])
+def test_size_default_and_update(store):
+    j = store.add_job("klein", b"", b"", 300, 1, [])
+    assert j.size == "59"
+    assert store.update_job(j.id, size="25").size == "25"
+
+
+def test_old_db_gets_size_column(tmp_path):
+    import sqlite3
+
+    db = sqlite3.connect(tmp_path / "buttoc.db")
+    db.execute("""CREATE TABLE jobs (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, created REAL NOT NULL,
+        dpi REAL NOT NULL, sharp REAL NOT NULL, flags TEXT NOT NULL DEFAULT '[]',
+        status TEXT NOT NULL DEFAULT 'new', copies INTEGER NOT NULL DEFAULT 1,
+        printed INTEGER NOT NULL DEFAULT 0, cloud TEXT)""")
+    db.execute("INSERT INTO jobs (name, created, dpi, sharp) VALUES ('alt', 1, 300, 1)")
+    db.commit()
+    db.close()
+    s = Store(tmp_path)
+    assert s.get_job(1).size == "59"
+    assert s.update_job(1, size="25").size == "25"
+    assert Store(tmp_path).get_job(1).size == "25"  # zweites Öffnen: Spalte nicht doppelt anlegen
+
+
+@pytest.mark.parametrize("kw", [{"status": "kaputt"}, {"copies": -1}, {"copies": 1000}, {"size": "38"}])
 def test_update_rejects(store, kw):
     j = store.add_job("x", b"", b"", 300, 1, [])
     with pytest.raises(ValueError):

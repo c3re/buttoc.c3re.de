@@ -8,7 +8,20 @@
     doppelsiegrune: "Doppel-Sigrune", happy_merchant: "„Happy Merchant“", isis: "IS-Symbolik", siegrune: "Sigrune",
     ss_skull: "SS-Totenkopf", swastika: "Hakenkreuz", wolfsangel: "Wolfsangel",
   };
+  // Plätze je Format wie in app/pdf.py FORMATS (zeilenweise von oben links)
+  const SLOTS = {
+    59: ["oben links", "oben rechts", "Mitte links", "Mitte rechts", "unten links", "unten rechts"],
+    25: [1, 2, 3, 4].flatMap((r) => ["links", "Mitte", "rechts"].map((c) => `Reihe ${r} ${c}`)),
+  };
   let filter = "all", jobs = [], editing = false;
+
+  function fillSlots() {
+    const sel = $("start-slot"), names = SLOTS[$("size").value];
+    const keep = Number(sel.value) || 1;
+    sel.textContent = "";
+    names.forEach((n, i) => sel.appendChild(new Option(`${i + 1} · ${n}`, String(i + 1))));
+    sel.value = String(keep <= names.length ? keep : 1);
+  }
 
   function status(el, msg, err) { el.textContent = msg || ""; el.classList.toggle("err", !!err); }
 
@@ -54,13 +67,18 @@
     document.querySelectorAll(".tab[data-filter]").forEach((t) => t.setAttribute("aria-selected", String(t.dataset.filter === filter)));
     $("cloud-retry").hidden = !jobs.some((j) => !j.cloud);
 
-    const todo = jobs.filter((j) => j.status === "approved" && j.copies > 0);
+    const size = $("size").value, other = size === "59" ? "25" : "59";
+    const open = (s) => jobs.filter((j) => j.status === "approved" && j.copies > 0 && j.size === s);
+    const todo = open(size);
     const n = todo.reduce((a, j) => a + j.copies, 0);
+    const rest = open(other).reduce((a, j) => a + j.copies, 0);
     const start = Number($("start-slot").value) - 1;
-    const pages = n ? Math.ceil((n + start) / 6) : 0;
-    $("print-summary").textContent = n
-      ? `${n} Button${n === 1 ? "" : "s"} aus ${todo.length} Motiv${todo.length === 1 ? "" : "en"} → ${pages} Seite${pages === 1 ? "" : "n"} A4`
-      : "Nichts offen: Motive freigeben und Stückzahl setzen.";
+    const pages = n ? Math.ceil((n + start) / SLOTS[size].length) : 0;
+    $("print-summary").textContent = (n
+      ? `${n} Button${n === 1 ? "" : "s"} à ${size} mm aus ${todo.length} Motiv${todo.length === 1 ? "" : "en"} → ${pages} Seite${pages === 1 ? "" : "n"} A4`
+      : `Nichts offen in ${size} mm: Motive freigeben, Größe und Stückzahl setzen.`)
+      + (rest ? ` · außerdem ${rest} in ${other} mm offen` : "");
+    $("make-pdf").textContent = `PDF ${size} mm erstellen`;
     $("make-pdf").disabled = !n;
 
     const list = $("jobs");
@@ -89,6 +107,10 @@
       approve.textContent = j.status === "approved" ? "✓ Freigegeben" : "Freigeben";
       approve.classList.toggle("btn-quiet", j.status !== "approved");
       approve.addEventListener("click", () => patch(j, { status: j.status === "approved" ? "new" : "approved" }));
+      el.querySelectorAll(".size-toggle button").forEach((sb) => {
+        sb.setAttribute("aria-pressed", String(sb.dataset.size === j.size));
+        sb.addEventListener("click", () => { if (sb.dataset.size !== j.size) patch(j, { size: sb.dataset.size }); });
+      });
       const copies = el.querySelector(".copies");
       copies.value = j.copies;
       el.querySelector(".minus").addEventListener("click", () => patch(j, { copies: Math.max(0, j.copies - 1) }));
@@ -126,6 +148,7 @@
 
   document.querySelectorAll(".tab[data-filter]").forEach((t) => t.addEventListener("click", () => { filter = t.dataset.filter; render(); }));
   $("start-slot").addEventListener("change", render);
+  $("size").addEventListener("change", () => { fillSlots(); render(); });
   $("search").addEventListener("input", render);
 
   $("make-pdf").addEventListener("click", async () => {
@@ -135,7 +158,8 @@
     try {
       const r = await fetch("/api/admin/pdf", {
         method: "POST", headers: H, credentials: "same-origin",
-        body: JSON.stringify({ start_slot: Number($("start-slot").value), dx: Number($("dx").value) || 0, dy: Number($("dy").value) || 0 }),
+        body: JSON.stringify({ size: $("size").value, start_slot: Number($("start-slot").value),
+          dx: Number($("dx").value) || 0, dy: Number($("dy").value) || 0 }),
       });
       if (!r.ok) { let j = null; try { j = await r.json(); } catch (_) { /* */ } throw new Error((j && j.error) || `HTTP ${r.status}`); }
       const blob = await r.blob();
@@ -146,7 +170,7 @@
       a.click();
       a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 60000);
-      status(st, `${name} heruntergeladen: ${r.headers.get("x-buttoc-buttons")} Buttons auf ${r.headers.get("x-buttoc-pages")} Seite(n).`);
+      status(st, `${name} heruntergeladen: ${r.headers.get("x-buttoc-buttons")} Buttons à ${r.headers.get("x-buttoc-size")} mm auf ${r.headers.get("x-buttoc-pages")} Seite(n).`);
     } catch (e) {
       status(st, "PDF fehlgeschlagen: " + e.message, true);
     }
@@ -161,6 +185,7 @@
     load();
   });
 
+  fillSlots();
   load();
   setInterval(() => { if (!editing && !document.hidden && document.activeElement !== $("search")) load(); }, 15000);
 })();

@@ -1,6 +1,6 @@
 # Server: buttoc.c3re.de auf wau02
 
-Stand: 2026-12-15 (Button-Studio: Kreis-Editor, /admin, PDF, lokale Symbol-Erkennung)
+Stand: 2026-12-16 (Button-Studio: Kreis-Editor, /admin, PDF in 59 und 25 mm, lokale Symbol-Erkennung)
 
 | | |
 |---|---|
@@ -113,5 +113,9 @@ Traefik oder anderen Compose-Dateien).
   Wunsch sofort statt nachts): gepullt (dd7e066 → 04e49d9), Compose unverändert, neu gebaut, healthy, 11 Klassen,
   keine Telemetrie-Zeile, `SVG_TIMEOUT` 10.0 im Container. Abnahme von außen: `index.html` und `girocode.svg`
   identisch mit dem Repo, SVG-Upload 4,0 s ok.
+- **2026-12-16, 25-mm-Format** (Push auf `main`, kein sudo, kommt mit dem nächtlichen Updater): Größe pro Motiv
+  (groß 59 / klein 25) und Formatwahl beim Druckbogen. Neue Spalte `jobs.size` (Standard '59'), wird beim
+  Start per `ALTER TABLE` in die bestehende `buttoc.db` eingetragen – kein manueller Schritt, Compose unverändert.
+  Nach dem Ausrollen prüfen: `/admin` zeigt den Umschalter „groß · 59 / klein · 25“, PDF in 25 mm hat 12 Plätze.
 - Sicherheits-Schnellprüfung 15.12.: offen bleibt `ADMIN_PASSWORD` (vor dem Congress setzen) und die Bestätigung,
   dass Traefik `X-Forwarded-For` von außen verwirft (Rate-Limit/Admin-Sperre hängen daran).

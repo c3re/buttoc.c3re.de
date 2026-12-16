@@ -220,10 +220,15 @@ select:focus, input[type="number"]:focus { outline: none; border-color: var(--gr
 .badge.warn { border-color: #fab93e; color: #fab93e; }
 .badge.low { background: #fab93e; border-color: #fab93e; color: var(--dark); font-weight: 700; }
 .badge.danger { background: var(--pink); border-color: var(--pink); color: var(--dark); font-weight: 700; }
-.job-actions { display: grid; grid-template-columns: 1fr auto; gap: 6px; align-items: center; }
-.job-actions .approve { grid-column: 1 / -1; font-size: 20px; }
-.job-actions .delete { font-size: 18px; padding: 6px 8px 4px; }
+.job-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.job-actions .approve { flex: 1 1 100%; font-size: 20px; }
+.job-actions .delete { margin-left: auto; font-size: 18px; padding: 6px 8px 4px; }
 .job-actions .delete.armed { background: var(--pink); border-color: var(--pink); color: var(--dark); }
+.size-toggle { flex: 1 1 100%; display: grid; grid-template-columns: 1fr 1fr; }
+.size-toggle button { font: 400 20px/1 var(--head); padding: 7px 8px 5px; background: transparent; color: var(--green);
+  border: 2px solid var(--moss); cursor: pointer; }
+.size-toggle button + button { border-left-width: 0; }
+.size-toggle button[aria-pressed="true"] { background: var(--green); border-color: var(--green); color: var(--dark); }
 .stepper { display: grid; grid-template-columns: 40px 64px 40px; }
 .stepper button { font: 700 20px/1 var(--body); background: var(--moss); color: var(--light); border: 0; cursor: pointer; }
 .stepper input { text-align: center; padding: 8px 4px; border-width: 2px 0; }

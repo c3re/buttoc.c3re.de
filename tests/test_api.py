@@ -297,6 +297,29 @@ def test_admin_pdf(client):
     assert client.post("/api/admin/pdf", json={}, headers=ADMIN).status_code == 400
 
 
+def test_admin_pdf_by_size(client):
+    a = make_job(client, "Groß")
+    b = make_job(client, "Klein")
+    client.patch(f"/api/admin/jobs/{a.id}", json={"status": "approved", "copies": 2}, headers=ADMIN)
+    r = client.patch(f"/api/admin/jobs/{b.id}", json={"status": "approved", "copies": 13, "size": "25"}, headers=ADMIN)
+    assert r.json()["job"]["size"] == "25"
+    assert client.patch(f"/api/admin/jobs/{b.id}", json={"size": "38"}, headers=ADMIN).status_code == 400
+    # 12 Plätze nur bei 25 mm
+    assert client.post("/api/admin/pdf", json={"size": "59", "start_slot": 7}, headers=ADMIN).status_code == 400
+    assert client.post("/api/admin/pdf", json={"size": "38"}, headers=ADMIN).status_code == 400
+    r = client.post("/api/admin/pdf", json={"size": "25", "start_slot": 12}, headers=ADMIN)
+    assert r.status_code == 200
+    assert r.headers["x-buttoc-buttons"] == "13" and r.headers["x-buttoc-size"] == "25"
+    assert "25mm" in r.headers["content-disposition"]
+    assert len(PdfReader(io.BytesIO(r.content)).pages) == 2  # 1 auf Platz 12, dann 12
+    jobs = {j.name: j for j in main.app.state.store.list_jobs()}
+    assert (jobs["Klein"].copies, jobs["Klein"].printed) == (0, 13)
+    assert (jobs["Groß"].copies, jobs["Groß"].printed) == (2, 0)  # andere Größe bleibt offen
+    assert client.post("/api/admin/pdf", json={"size": "25"}, headers=ADMIN).status_code == 400
+    r = client.post("/api/admin/pdf", json={}, headers=ADMIN)  # Standard: 59 mm
+    assert r.status_code == 200 and r.headers["x-buttoc-buttons"] == "2" and "59mm" in r.headers["content-disposition"]
+
+
 def test_admin_cloud_retry(client):
     class Down:
         def upload_unique(self, stem, data):

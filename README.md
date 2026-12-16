@@ -1,10 +1,10 @@
 # buttoc.c3re.de – Button Operation Center
 
-Button-Studio für die Buttonmaschine des c3RE auf dem 40C3 (59-mm-Buttons).
+Button-Studio für die Buttonmaschinen des c3RE auf dem 40C3 (große 59-mm- und kleine 25-mm-Buttons).
 Besucher:innen scannen am Stand einen QR-Code, wählen am Handy ein Bild, **schieben und zoomen es
 selbst in einen Button-Kreis** und schicken es mit einem **Wunschnamen** ab. Die Crew prüft die Motive
-unter `/admin`, gibt sie frei, legt Stückzahlen fest und lädt einen **A4-Druckbogen als PDF** im Raster
-der c3RE-Vorlage („Buttons 59mm template.svg“: 6 Plätze, Mittelpunkte x 55/155 mm, y 55/145/235 mm).
+unter `/admin`, gibt sie frei, legt Größe und Stückzahl fest und lädt einen **A4-Druckbogen als PDF** im Raster
+der jeweiligen Vorlage (siehe [Druckformate](#druckformate)).
 Am Stand bekommen die Besucher:innen ihr ausgedrucktes Motiv und **pressen ihren Button selbst** an der
 Maschine – die Crew bereitet vor (prüfen, drucken) und leitet an.
 Jedes Motiv landet zusätzlich als `<Wunschname>.png` (Kreis, außen transparent) in einem Nextcloud-Ordner.
@@ -45,15 +45,34 @@ Koordinatenvertrag Browser ↔ Server: siehe Kopf von `app/crop.py`.
 ## Admin (`/admin`)
 
 - Liste aller Motive mit Vorschau (Klick = volle Auflösung), Namenssuche, Filter Neu/Freigegeben.
-- **Freigeben**, **Stückzahl** (Standard 1), **Löschen** (lokal und in der Nextcloud).
-- **PDF erstellen:** alle freigegebenen Motive mit Stückzahl > 0, nacheinander auf die 6 Plätze, mehrere
-  Seiten nach Bedarf. Optional erster Platz (für angebrochene Bögen) und Versatz x/y in mm zum Justieren.
-  **Keine Linien oder Marken** – das Papier ist vorperforiert. Im PDF ist `PrintScaling=None` gesetzt;
+- **Freigeben**, **Größe** (groß 59 / klein 25, Standard groß), **Stückzahl** (Standard 1), **Löschen**
+  (lokal und in der Nextcloud).
+- **PDF erstellen:** Format wählen (59 oder 25 mm); ins PDF kommen alle freigegebenen Motive **dieser Größe**
+  mit Stückzahl > 0, nacheinander auf die Plätze (6 bzw. 12), mehrere Seiten nach Bedarf. Optional erster
+  Platz (für angebrochene Bögen) und Versatz x/y in mm zum Justieren. Der Dateiname nennt das Format
+  (`buttoc-<Zeit>-25mm-13x.pdf`), damit das richtige Papier eingelegt wird.
+  **Keine Linien oder Marken.** Im PDF ist `PrintScaling=None` gesetzt;
   trotzdem im Druckdialog **100 % / Tatsächliche Größe** wählen. Nach dem PDF gelten die Buttons als
-  gedruckt (Zähler), die Stückzahl steht wieder auf 0.
+  gedruckt (Zähler), die Stückzahl steht wieder auf 0 – nur bei Motiven des gedruckten Formats.
 - Ohne `ADMIN_PASSWORD` ist der Bereich offen (nur Testbetrieb – **vor dem Congress setzen**). Mit Passwort:
   HTTP Basic Auth (Benutzername egal); nach 40 Fehlversuchen pro IP in 10 min gibt es 429, auch mit
   richtigem Passwort. Ändernde Anfragen verlangen zusätzlich den Header `X-Buttoc-Admin: 1`.
+
+## Druckformate
+
+Ein Motiv, zwei Größen: Der Editor arbeitet immer im 59-mm-Maß (Ø 70 Rand, Ø 55 sichtbar), gespeichert wird
+das Quadrat um Ø 72 mm. Für 25 mm wird dasselbe PNG maßstäblich verkleinert (Faktor 32/70), sodass der
+Ø-70-Schnittkreis auf den Ø-32-Stanzkreis fällt und der sichtbare Ø-55-Bereich auf die Ø-25-Vorderseite
+(55/70 ≈ 25/32). Raster in `app/pdf.py` (`FORMATS`), Mittelpunkte in mm ab oben links:
+
+| Format | Vorlage | Plätze | Mittelpunkte | gedruckt |
+|---|---|---|---|---|
+| 59 mm | c3RE „Buttons 59mm template.svg“ | 6 (2 × 3) | x 55/155, y 55/145/235 | Ø 72 (70 + 1 mm Beschnitt) |
+| 25 mm | „VORLAGE 1–3 mehrfachnutzen button 25mm 12_2026.pdf“ | 12 (3 × 4) | x 46/108/170, y 46/107,9/169,73/231,67 | Ø 32,9 (Stanzkreis 32, Vorderseite 25) |
+
+Die y-Werte für 25 mm sind aus der Vorlage gemessen; ihre Beschriftung („30 mm“ Abstand) ergäbe 108/170/232
+(Abweichung ≤ 0,33 mm). Die Vorlage nennt außerdem „Motivgröße 23 mm“: Wichtiges, das im Editor ganz am
+Ø-55-Ring liegt, sitzt beim kleinen Button knapp an der Kante der Vorderseite.
 
 ## Hate-Symbol-Erkennung (lokal)
 

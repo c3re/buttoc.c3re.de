@@ -19,7 +19,7 @@ from pydantic import BaseModel, Field, ValidationError
 from . import crop as C
 from .main import STATIC, _client_ip, _rate_blocked, _rate_ok, _to_cloud, app, error, get_detector, get_share, get_store
 from .nextcloud import UploadError
-from .pdf import build_pdf, layout
+from .pdf import FORMATS, build_pdf, layout
 
 log = logging.getLogger("buttoc.admin")
 
@@ -86,13 +86,14 @@ def job_png(jid: int):
 class JobPatch(BaseModel):
     status: str | None = None
     copies: int | None = Field(default=None, ge=0, le=999)
+    size: str | None = None
 
 
 @app.patch("/api/admin/jobs/{jid}", dependencies=admin_only)
 async def patch_job(jid: int, request: Request):
     try:
         body = JobPatch.model_validate_json(await request.body())
-        job = get_store().update_job(jid, status=body.status, copies=body.copies)
+        job = get_store().update_job(jid, status=body.status, copies=body.copies, size=body.size)
     except (ValidationError, ValueError):
         return error(400, "Ungültige Änderung")
     if job is None:
@@ -119,7 +120,8 @@ def delete_job(jid: int):
 
 
 class PdfIn(BaseModel):
-    start_slot: int = Field(default=1, ge=1, le=6)
+    size: str = "59"
+    start_slot: int = Field(default=1, ge=1, le=12)  # je Format bis zur Zahl der Plätze, siehe unten
     dx: float = Field(default=0.0, ge=-10, le=10)
     dy: float = Field(default=0.0, ge=-10, le=10)
 
@@ -130,19 +132,23 @@ async def make_pdf(request: Request):
         body = PdfIn.model_validate_json(await request.body() or b"{}")
     except ValidationError:
         return error(400, "Ungültige Angaben")
+    fmt = FORMATS.get(body.size)
+    if fmt is None or body.start_slot > len(fmt.slots_mm):
+        return error(400, "Ungültige Angaben")
     store = get_store()
-    jobs = [j for j in reversed(store.list_jobs()) if j.status == "approved" and j.copies > 0]
+    # nur die gewählte Größe: mark_printed setzt die Stückzahl aller übergebenen Aufträge auf 0
+    jobs = [j for j in reversed(store.list_jobs()) if j.status == "approved" and j.copies > 0 and j.size == fmt.key]
     if not jobs:
-        return error(400, "Nichts zu drucken: erst Motive freigeben und Stückzahl setzen.")
-    pages = layout([(j.id, j.copies) for j in jobs], body.start_slot)
-    data = build_pdf(pages, store.png_path, body.dx, body.dy)
+        return error(400, f"Nichts zu drucken in {fmt.key} mm: erst Motive freigeben, Größe und Stückzahl setzen.")
+    pages = layout([(j.id, j.copies) for j in jobs], body.start_slot, len(fmt.slots_mm))
+    data = build_pdf(pages, store.png_path, body.dx, body.dy, title=f"buttoc Druckbogen {fmt.key} mm", size=fmt.key)
     store.mark_printed({j.id: j.copies for j in jobs})
     total = sum(j.copies for j in jobs)
-    log.info("Druckbogen: %d Buttons auf %d Seiten", total, len(pages))
+    log.info("Druckbogen %s mm: %d Buttons auf %d Seiten", fmt.key, total, len(pages))
     stamp = time.strftime("%Y%m%d-%H%M")
     return Response(data, media_type="application/pdf", headers={
-        "Content-Disposition": f'attachment; filename="buttoc-{stamp}-{total}x.pdf"',
-        "X-Buttoc-Pages": str(len(pages)), "X-Buttoc-Buttons": str(total)})
+        "Content-Disposition": f'attachment; filename="buttoc-{stamp}-{fmt.key}mm-{total}x.pdf"',
+        "X-Buttoc-Pages": str(len(pages)), "X-Buttoc-Buttons": str(total), "X-Buttoc-Size": fmt.key})
 
 
 @app.post("/api/admin/cloud-retry", dependencies=admin_only)

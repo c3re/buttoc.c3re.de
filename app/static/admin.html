@@ -27,12 +27,15 @@
         <p id="print-summary" class="print-summary">–</p>
         <div class="print-grid">
           <label class="field">
-            <span class="label">Erster Platz</span>
-            <select id="start-slot">
-              <option value="1">1 · oben links</option><option value="2">2 · oben rechts</option>
-              <option value="3">3 · Mitte links</option><option value="4">4 · Mitte rechts</option>
-              <option value="5">5 · unten links</option><option value="6">6 · unten rechts</option>
+            <span class="label">Format</span>
+            <select id="size">
+              <option value="59">groß · 59 mm</option>
+              <option value="25">klein · 25 mm</option>
             </select>
+          </label>
+          <label class="field">
+            <span class="label">Erster Platz</span>
+            <select id="start-slot"></select>
           </label>
           <label class="field">
             <span class="label">Versatz x (mm)</span>
@@ -44,7 +47,8 @@
           </label>
         </div>
         <button id="make-pdf" class="btn" type="button">PDF erstellen</button>
-        <p class="hint">Im PDF-Viewer mit <strong>100 % / „Tatsächliche Größe“</strong> drucken, nicht „An Seite anpassen“.
+        <p class="hint">Ins PDF kommen nur freigegebene Motive der gewählten Größe – Papier für dieses Format einlegen.
+          Im PDF-Viewer mit <strong>100 % / „Tatsächliche Größe“</strong> drucken, nicht „An Seite anpassen“.
           Danach gelten die Buttons als gedruckt; nachdrucken = Stückzahl wieder setzen.
           Versatz: positiv = nach rechts / unten.</p>
         <p id="pdf-status" class="status" role="status" aria-live="polite"></p>
@@ -71,6 +75,10 @@
         <p class="badges"></p>
         <div class="job-actions">
           <button class="btn btn-small approve" type="button"></button>
+          <div class="size-toggle" role="group" aria-label="Button-Größe">
+            <button type="button" data-size="59">groß · 59</button>
+            <button type="button" data-size="25">klein · 25</button>
+          </div>
           <div class="stepper" aria-label="Stückzahl">
             <button class="minus" type="button" aria-label="weniger">−</button>
             <input class="copies" type="number" min="0" max="999" inputmode="numeric" aria-label="Stückzahl">
