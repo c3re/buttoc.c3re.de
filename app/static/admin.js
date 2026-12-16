@@ -164,7 +164,7 @@
       a.click();
       a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 60000);
-      status(st, `${name} heruntergeladen: ${r.headers.get("x-buttoc-buttons")} Buttons à ${r.headers.get("x-buttoc-size")} mm auf ${r.headers.get("x-buttoc-pages")} Seite(n).`);
+      status(st, `${name} heruntergeladen: ${r.headers.get("x-buttoc-buttons")} Buttons à ${r.headers.get("x-buttoc-size")} mm auf ${r.headers.get("x-buttoc-pages")} Seite(n). Alle ${size}-mm-Motive sind wieder abgewählt.`);
     } catch (e) {
       status(st, "PDF fehlgeschlagen: " + e.message, true);
     }

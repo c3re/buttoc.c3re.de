@@ -285,22 +285,31 @@ def test_admin_pdf(client):
     a = make_job(client, "A")
     b = make_job(client, "B")
     make_job(client, "nicht freigegeben")
+    rest = make_job(client, "freigegeben, Stückzahl 0")
     client.patch(f"/api/admin/jobs/{a.id}", json={"status": "approved", "copies": 2}, headers=ADMIN)
     client.patch(f"/api/admin/jobs/{b.id}", json={"status": "approved", "copies": 5}, headers=ADMIN)
+    client.patch(f"/api/admin/jobs/{rest.id}", json={"status": "approved", "copies": 0}, headers=ADMIN)
     r = client.post("/api/admin/pdf", json={"start_slot": 1, "dx": 0, "dy": 0}, headers=ADMIN)
     assert r.status_code == 200 and r.headers["content-type"] == "application/pdf"
     assert r.headers["x-buttoc-buttons"] == "7" and "attachment" in r.headers["content-disposition"]
     assert len(PdfReader(io.BytesIO(r.content)).pages) == 2
     jobs = {j.name: j for j in main.app.state.store.list_jobs()}
-    assert (jobs["A"].copies, jobs["A"].printed, jobs["B"].printed) == (0, 2, 5)
-    # nichts mehr offen
+    assert (jobs["A"].printed, jobs["B"].printed) == (2, 5)
+    # nach dem PDF ist in dieser Größe nichts mehr angewählt: neu freigeben, um nachzudrucken
+    for name in ("A", "B", "freigegeben, Stückzahl 0"):
+        assert (jobs[name].status, jobs[name].copies) == ("new", 1), name
     assert client.post("/api/admin/pdf", json={}, headers=ADMIN).status_code == 400
+    client.patch(f"/api/admin/jobs/{a.id}", json={"status": "approved"}, headers=ADMIN)
+    r = client.post("/api/admin/pdf", json={}, headers=ADMIN)
+    assert r.status_code == 200 and r.headers["x-buttoc-buttons"] == "1"
 
 
 def test_admin_pdf_by_size(client):
     a = make_job(client, "Groß")
     b = make_job(client, "Klein")
+    c = make_job(client, "Groß wartet")
     client.patch(f"/api/admin/jobs/{a.id}", json={"status": "approved", "copies": 2}, headers=ADMIN)
+    client.patch(f"/api/admin/jobs/{c.id}", json={"status": "approved", "copies": 0}, headers=ADMIN)
     r = client.patch(f"/api/admin/jobs/{b.id}", json={"status": "approved", "copies": 13, "size": "25"}, headers=ADMIN)
     assert r.json()["job"]["size"] == "25"
     assert client.patch(f"/api/admin/jobs/{b.id}", json={"size": "38"}, headers=ADMIN).status_code == 400
@@ -313,8 +322,10 @@ def test_admin_pdf_by_size(client):
     assert "25mm" in r.headers["content-disposition"]
     assert len(PdfReader(io.BytesIO(r.content)).pages) == 2  # 1 auf Platz 12, dann 12
     jobs = {j.name: j for j in main.app.state.store.list_jobs()}
-    assert (jobs["Klein"].copies, jobs["Klein"].printed) == (0, 13)
-    assert (jobs["Groß"].copies, jobs["Groß"].printed) == (2, 0)  # andere Größe bleibt offen
+    assert (jobs["Klein"].status, jobs["Klein"].copies, jobs["Klein"].printed) == ("new", 1, 13)
+    # andere Größe bleibt angewählt, auch mit Stückzahl 0
+    assert (jobs["Groß"].status, jobs["Groß"].copies, jobs["Groß"].printed) == ("approved", 2, 0)
+    assert (jobs["Groß wartet"].status, jobs["Groß wartet"].copies) == ("approved", 0)
     assert client.post("/api/admin/pdf", json={"size": "25"}, headers=ADMIN).status_code == 400
     r = client.post("/api/admin/pdf", json={}, headers=ADMIN)  # Standard: 59 mm
     assert r.status_code == 200 and r.headers["x-buttoc-buttons"] == "2" and "59mm" in r.headers["content-disposition"]

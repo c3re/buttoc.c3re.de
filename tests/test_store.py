@@ -20,9 +20,10 @@ def test_job_lifecycle(store):
     assert [x.name for x in store.list_jobs()] == ["Hund", "Katze"]
     j = store.update_job(j.id, status="approved", copies=5, cloud="Katze.png")
     assert (j.status, j.copies, j.cloud) == ("approved", 5, "Katze.png")
-    store.mark_printed({j.id: 5})
+    store.mark_printed({j.id: 5}, "59")
     j = store.get_job(j.id)
-    assert (j.copies, j.printed) == (0, 5)
+    # nach dem Druck abgewählt: Freigabe weg, Stückzahl wie bei neuen Motiven
+    assert (j.status, j.copies, j.printed) == ("new", 1, 5)
     assert store.delete_job(j.id).name == "Katze"
     assert store.get_job(j.id) is None and not store.png_path(j.id).exists()
 

@@ -53,8 +53,9 @@ Koordinatenvertrag Browser ↔ Server: siehe Kopf von `app/crop.py`.
   Versatz x/y in mm zum Justieren gilt für beide. Der Dateiname nennt das Format
   (`buttoc-<Zeit>-25mm-13x.pdf`), damit das richtige Papier eingelegt wird.
   **Keine Linien oder Marken.** Im PDF ist `PrintScaling=None` gesetzt;
-  trotzdem im Druckdialog **100 % / Tatsächliche Größe** wählen. Nach dem PDF gelten die Buttons als
-  gedruckt (Zähler), die Stückzahl steht wieder auf 0 – nur bei Motiven des gedruckten Formats.
+  trotzdem im Druckdialog **100 % / Tatsächliche Größe** wählen. Nach dem PDF werden die gedruckten Buttons
+  gezählt und **alle Motive dieses Formats abgewählt** (Freigabe weg, Stückzahl wieder 1): Für den nächsten
+  Bogen muss jedes Motiv bewusst neu freigegeben werden. Motive des anderen Formats bleiben angewählt.
 - Ohne `ADMIN_PASSWORD` ist der Bereich offen (nur Testbetrieb – **vor dem Congress setzen**). Mit Passwort:
   HTTP Basic Auth (Benutzername egal); nach 40 Fehlversuchen pro IP in 10 min gibt es 429, auch mit
   richtigem Passwort. Ändernde Anfragen verlangen zusätzlich den Header `X-Buttoc-Admin: 1`.

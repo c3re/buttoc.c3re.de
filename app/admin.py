@@ -136,13 +136,13 @@ async def make_pdf(request: Request):
     if fmt is None or body.start_slot > len(fmt.slots_mm):
         return error(400, "Ungültige Angaben")
     store = get_store()
-    # nur die gewählte Größe: mark_printed setzt die Stückzahl aller übergebenen Aufträge auf 0
+    # nur die gewählte Größe; mark_printed wählt danach alles dieser Größe ab (Freigabe weg)
     jobs = [j for j in reversed(store.list_jobs()) if j.status == "approved" and j.copies > 0 and j.size == fmt.key]
     if not jobs:
         return error(400, f"Nichts zu drucken in {fmt.key} mm: erst Motive freigeben, Größe und Stückzahl setzen.")
     pages = layout([(j.id, j.copies) for j in jobs], body.start_slot, len(fmt.slots_mm))
     data = build_pdf(pages, store.png_path, body.dx, body.dy, title=f"buttoc Druckbogen {fmt.key} mm", size=fmt.key)
-    store.mark_printed({j.id: j.copies for j in jobs})
+    store.mark_printed({j.id: j.copies for j in jobs}, fmt.key)
     total = sum(j.copies for j in jobs)
     log.info("Druckbogen %s mm: %d Buttons auf %d Seiten", fmt.key, total, len(pages))
     stamp = time.strftime("%Y%m%d-%H%M")

@@ -169,10 +169,16 @@ class Store:
                 self._db.execute("UPDATE jobs SET size = ? WHERE id = ?", (size, int(jid)))
         return self.get_job(jid)
 
-    def mark_printed(self, counts: dict[int, int]) -> None:
+    def mark_printed(self, counts: dict[int, int], size: str) -> None:
+        """Nach dem Druckbogen: Zähler erhöhen und alles dieser Größe abwählen (Freigabe weg, Stückzahl 1 wie
+        bei neuen Motiven), damit für den nächsten Bogen bewusst neu freigegeben wird. Gedruckte und in dieser
+        Größe freigegebene mit Stückzahl 0; andere Größe bleibt unberührt."""
         with self._lock:
             for jid, n in counts.items():
-                self._db.execute("UPDATE jobs SET printed = printed + ?, copies = 0 WHERE id = ?", (n, int(jid)))
+                self._db.execute("UPDATE jobs SET printed = printed + ?, status = 'new', copies = 1 WHERE id = ?",
+                                 (n, int(jid)))
+            self._db.execute("UPDATE jobs SET status = 'new', copies = 1 "
+                             "WHERE status = 'approved' AND size = ? AND copies = 0", (size,))
 
     def delete_job(self, jid: int) -> Job | None:
         job = self.get_job(jid)
