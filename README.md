@@ -69,14 +69,16 @@ das Quadrat um Ø 72 mm. Für 59 mm wird es in Originalgröße gedruckt, aber wi
 
 | Format | Vorlage | Plätze | Mittelpunkte | gedruckt |
 |---|---|---|---|---|
-| 59 mm | „mehrfachnutzen button 59 mm 12_2026.pdf“ (Seite 1) | 6 (2 × 3) | x 55/155, y 55/145/235 | Ø 70, kein Beschnitt |
-| 25 mm | „VORLAGE 1–3 mehrfachnutzen button 25mm 12_2026.pdf“ | 12 (3 × 4) | x 46/108/170, y 46/107,9/169,73/231,67 | Ø 32,9 (Stanzkreis 32, Vorderseite 25) |
+| 59 mm | Badgematic „Bedruck_mich_Papier_Vorlage_59_mm_Button.studio3“: Rand 20, Abstände 30 waagerecht / 20 senkrecht | 6 (2 × 3) | x 55/155, y 55/145/235 | Ø 70, kein Beschnitt |
+| 25 mm | Badgematic „Bedruck_mich_Papier_Vorlage_25_mm_Button.studio3“: Rand und Abstände 30 | 12 (3 × 4) | x 46/108/170, y 46/108/170/232 | Ø 32,9 (Stanzkreis 32, Vorderseite 25) |
 
-Die 59-mm-Vorlage ist ein Affinity-Export auf 210,14 × 297,01 mm; ihre Kreise liegen bei
+Quelle sind die Maßangaben der Badgematic-Originale (Silhouette Studio, https://www.badgematic.de/media/…), die
+die Stanzung des „Bedruck mich“-Papiers beschreiben; die eingebettete Geometrie ist binär, die Vorschau zu grob
+zum Nachmessen. Gegengeprüft mit den Affinity-Vorlagen: Die 59-mm-Vorlage („mehrfachnutzen button 59 mm 12_2026.pdf“) ist ein Affinity-Export auf 210,14 × 297,01 mm; ihre Kreise liegen bei
 x 55,07/155,07 (waagerecht mittig), y 54,96/144,96/234,96, auf echtem A4 also 55/155 × 55/145/235 (Abweichung ≤ 0,07 mm, per Render-
 Vergleich geprüft). Ein Druckversatz landet damit direkt an der Perforation – mit Versatz x/y ausgleichen.
-Die y-Werte für 25 mm sind aus der Vorlage gemessen; ihre Beschriftung („30 mm“ Abstand) ergäbe 108/170/232
-(Abweichung ≤ 0,33 mm). Die Vorlage nennt außerdem „Motivgröße 23 mm“: Wichtiges, das im Editor ganz am
+Die 25-mm-Affinity-Vorlage („VORLAGE 1–3 mehrfachnutzen button 25mm 12_2026.pdf“) zeichnet y 107,9/169,73/231,67,
+beschriftet aber selbst „30 mm“ – gedruckt wird nach der Beschriftung bzw. Badgematic (≤ 0,33 mm Unterschied). Die Vorlage nennt außerdem „Motivgröße 23 mm“: Wichtiges, das im Editor ganz am
 Ø-55-Ring liegt, sitzt beim kleinen Button knapp an der Kante der Vorderseite.
 
 ## Hate-Symbol-Erkennung (lokal)

@@ -47,16 +47,15 @@ def test_pdf_pages_and_size(pngs):
 
 
 def test_formats_match_templates():
-    # 59 mm: „mehrfachnutzen button 59 mm 12_2026.pdf“; 25 mm: „VORLAGE 1–3 mehrfachnutzen button 25mm 12_2026.pdf“
-    small = FORMATS["59"]
-    assert small.slots_mm == ((55, 55), (155, 55), (55, 145), (155, 145), (55, 235), (155, 235))
+    # Badgematic „Bedruck mich“-Vorlagen: 59 mm Rand 20, Abstände 30/20; 25 mm Rand und Abstände 30
+    f59 = FORMATS["59"]
+    assert f59.slots_mm == ((55, 55), (155, 55), (55, 145), (155, 145), (55, 235), (155, 235))
     # Kreis Ø 70 wie in der Vorlage, kein Beschnitt; Motiv bleibt im Editor-Maß (PNG = Quadrat um Ø 72)
-    assert small.clip_mm == 70 and small.print_mm == 72
-    big = FORMATS["25"]
-    assert len(big.slots_mm) == 12
-    assert big.slots_mm[0] == (46, 46) and big.slots_mm[2] == (170, 46) and big.slots_mm[11] == (170, 231.67)
+    assert f59.clip_mm == 70 and f59.print_mm == 72
+    f25 = FORMATS["25"]
+    assert f25.slots_mm == tuple((x, y) for y in (46, 108, 170, 232) for x in (46, 108, 170))
     # Motiv maßstäblich: 70-mm-Schnittkreis des Editors → 32-mm-Stanzkreis
-    assert big.print_mm == pytest.approx(72 * 32 / 70) and big.clip_mm == big.print_mm
+    assert f25.print_mm == pytest.approx(72 * 32 / 70) and f25.clip_mm == f25.print_mm
 
 
 def test_layout_twelve_slots():
