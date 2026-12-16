@@ -1,6 +1,6 @@
 # Server: buttoc.c3re.de auf wau02
 
-Stand: 2026-12-16 (Button-Studio: Kreis-Editor, /admin, PDF in 59 und 25 mm, lokale Symbol-Erkennung)
+Stand: 2026-12-16 abends (Button-Studio: Kreis-Editor, /admin mit je einem PDF-Knopf für 59 und 25 mm, 59 mm nach Vorlage 12_2026 mit Ø 70, lokale Symbol-Erkennung)
 
 | | |
 |---|---|
@@ -30,6 +30,9 @@ ssh <admin>@wau02.c3re.de 'sudo -n bash -s' <<'EOF'
 cd /opt/docker/buttoc/buttoc && git pull --ff-only && cd .. && docker compose up -d --build && docker compose ps
 EOF
 ```
+
+Im `bash -s`-Heredoc jedes `docker compose exec -T …` mit `</dev/null` aufrufen, sonst liest `exec` den Rest des
+Skripts von stdin und die folgenden Befehle laufen stillschweigend nicht (passiert am 16.12.).
 
 Achtung: `docker-compose.yml` liegt als Kopie **außerhalb** des Klons. Ändert sich `deploy/docker-compose.yml`
 (z. B. Volumes), muss die Kopie von Hand nachgezogen werden – der Updater tut das nicht:
@@ -117,5 +120,13 @@ Traefik oder anderen Compose-Dateien).
   (groß 59 / klein 25) und Formatwahl beim Druckbogen. Neue Spalte `jobs.size` (Standard '59'), wird beim
   Start per `ALTER TABLE` in die bestehende `buttoc.db` eingetragen – kein manueller Schritt, Compose unverändert.
   Nach dem Ausrollen prüfen: `/admin` zeigt den Umschalter „groß · 59 / klein · 25“, PDF in 25 mm hat 12 Plätze.
+  Ging nicht nachts, sondern am Abend mit dem folgenden Sofort-Deploy live.
+- **2026-12-16 abends, 59-mm-Vorlage 12_2026 + zwei PDF-Knöpfe** (Commits 4872747, 6367954; eine sudo-Sitzung plus
+  kurze Nachprüfung, auf Wunsch sofort): Klon 4be933c → 6367954, bringt auch das 25-mm-Format (be5f25e) mit.
+  Compose, Dockerfile und `requirements.txt` unverändert, neu gebaut, healthy. Im Container: 59 mm Bild 72 mm,
+  Clip Ø 70 (vorher Ø 72 mit Beschnitt), 25 mm Ø 32,91. `jobs.size` per `ALTER TABLE` angelegt (5 Aufträge, alle
+  groß). 11 Klassen, keine Telemetrie-Zeile. Von außen: `healthz` ok, `admin.html`, `admin.js`, `style.css`
+  byte-gleich mit dem Repo. Bewusst kein PDF auf live erzeugt (würde freigegebene Motive als gedruckt markieren);
+  der erste echte Bogen ist zugleich der Probedruck: Kreise müssen auf der Ø-70-Perforation liegen, sonst Versatz x/y.
 - Sicherheits-Schnellprüfung 15.12.: offen bleibt `ADMIN_PASSWORD` (vor dem Congress setzen) und die Bestätigung,
   dass Traefik `X-Forwarded-For` von außen verwirft (Rate-Limit/Admin-Sperre hängen daran).
