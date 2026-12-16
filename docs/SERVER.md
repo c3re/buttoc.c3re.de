@@ -137,5 +137,10 @@ Traefik oder anderen Compose-Dateien).
   Druckbogen verlieren alle Motive der gedruckten Größe ihre Freigabe (Stückzahl 1); kein Schema-Change.
   Klon e948818 → 0d86b01, healthy, 11 Klassen, keine Telemetrie-Zeile, Assets `?v=20261216c` live.
   Die fünf alten Testmotive stehen noch auf „freigegeben, Stückzahl 0“ und werden beim nächsten 59-mm-Bogen mit abgewählt.
-- Sicherheits-Schnellprüfung 15.12.: offen bleibt `ADMIN_PASSWORD` (vor dem Congress setzen) und die Bestätigung,
+- **2026-12-16 abends, Admin-Login + „Auswählen“** (Commits 06886b8, 5fe81d6; zwei sudo-Sitzungen): `ADMIN_PASSWORD`
+  und `ADMIN_USER` in `.env` gesetzt (Werte nur dort; Sicherungen `.env.bak-adminpw-20261216-202522` und
+  `.env.bak-adminuser-*`, beide 0600 root). Benutzername wird jetzt geprüft, wenn `ADMIN_USER` gesetzt ist.
+  „Freigeben“ heißt im Admin „Auswählen“. Klon 0d86b01 → 5fe81d6, healthy, keine Telemetrie-Zeile.
+  Von außen: ohne Login 401, falscher Benutzer oder falsches Passwort 401, richtiger Login 200, `protected: true`.
+- Sicherheits-Schnellprüfung 15.12.: `ADMIN_PASSWORD` ist seit 16.12. gesetzt; offen bleibt die Bestätigung,
   dass Traefik `X-Forwarded-For` von außen verwirft (Rate-Limit/Admin-Sperre hängen daran).
