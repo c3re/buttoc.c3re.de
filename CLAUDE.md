@@ -5,7 +5,8 @@ Button-Studio für die c3RE-Buttonmaschinen auf dem 40C3: Kreis-Editor (Canvas),
 lokale Hate-Symbol-Erkennung (onnxruntime), Kopie in eine Nextcloud-Freigabe per WebDAV. Überblick: README.md, Betrieb: docs/SERVER.md.
 
 - Tests: `DYLD_FALLBACK_LIBRARY_PATH=/opt/homebrew/lib .venv/bin/python -m pytest -q` (macOS braucht cairo aus Homebrew).
-- Deploy: Push auf `main` → c3re-Updater auf wau02 baut nachts neu. Sofort: siehe docs/SERVER.md.
+- Deploy: **Push auf `main` geht nach 1–3 Minuten live** (Timer `buttoc-autodeploy` auf wau02, siehe docs/SERVER.md).
+  Vor dem Push Tests laufen lassen, Unfertiges auf einen Branch.
 - wau02: Zugriffe bündeln, möglichst eine SSH-Sitzung pro Aufgabe.
 - Der Nextcloud-Freigabelink ist ein Geheimnis: nur in `/opt/docker/buttoc/.env`, nie ins Repo (auch nicht in Tests), nie in Logs.
 - Koordinatenvertrag Editor ↔ Server steht oben in `app/crop.py`; `app.js` und `crop.py` nur zusammen ändern,

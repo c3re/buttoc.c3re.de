@@ -17,13 +17,27 @@ Stand: 2026-12-16 abends (Button-Studio: Kreis-Editor, /admin mit je einem PDF-K
 
 ## Updates
 
-Der c3re-Updater (`/usr/local/sbin/c3re-docker-update`, nachts 03:30 auf wau02) behandelt das Projekt
-automatisch: Der Build-Kontext ist ein Git-Klon, also `git pull --ff-only` und `compose build --pull`,
-neues Image nur, wenn sich etwas geändert hat, Rückfall bei kaputtem Healthcheck.
-**Ein Push auf `main` geht also in der folgenden Nacht live.** Abhängigkeiten sind in `requirements.txt`
-gepinnt; ein nächtlicher Rebuild ändert ohne Push nur das Basis-Image `python:3.13-slim`.
+**Ein Push auf `main` geht automatisch nach etwa 1–3 Minuten live.** Der Timer `buttoc-autodeploy.timer` auf wau02
+vergleicht jede Minute `main` auf GitHub mit dem zuletzt behandelten Commit und ruft bei einem neuen Stand
+`c3re-docker-update --project buttoc` auf: `git pull --ff-only`, `compose build --pull`, Healthcheck, Rückfall auf das
+alte Image, Meldung wie beim nächtlichen Lauf. In GitHub liegt dafür kein Schlüssel, wau02 fragt nur selbst ab.
 
-Sofort ausrollen (eine Sitzung, ein sudo):
+- Ein gescheiterter Commit wird nicht jede Minute neu versucht, sondern beim nächsten Push oder nachts.
+- Der Rückfall setzt nur das Image zurück, nicht die Datenbank.
+- Pause während des Backups und von 03:20 bis 03:30. Ist der Updater gerade belegt, geht es in der nächsten Minute weiter.
+- Der nächtliche Lauf (03:30) bleibt und hält das Basis-Image `python:3.13-slim` aktuell.
+- Skript und Units liegen in `deploy/autodeploy/`, installiert als root-eigene Kopien in `/usr/local/sbin` und
+  `/etc/systemd/system`. Änderungen daran werden **nicht** automatisch übernommen, sondern von Hand kopiert
+  (danach `systemctl daemon-reload`). Das ist Absicht: ein Push soll kein root-Code auf dem Host werden.
+
+```sh
+systemctl list-timers buttoc-autodeploy.timer            # läuft der Timer?
+journalctl -u buttoc-autodeploy.service --since today    # was wurde ausgerollt?
+systemctl disable --now buttoc-autodeploy.timer          # Automatik abschalten
+rm /var/lib/buttoc-autodeploy/last-sha                   # aktuellen Stand erneut ausrollen
+```
+
+Von Hand ausrollen (nur falls die Automatik aus ist):
 
 ```sh
 ssh <admin>@wau02.c3re.de 'sudo -n bash -s' <<'EOF'
@@ -78,7 +92,9 @@ oder löschen. Die Nextcloud-Kopien bleiben davon unberührt.
 ## Rückweg / Abbau
 
 ```sh
-cd /opt/docker/buttoc && docker compose down && cd .. && rm -rf /opt/docker/buttoc
+systemctl disable --now buttoc-autodeploy.timer
+rm -f /etc/systemd/system/buttoc-autodeploy.{timer,service} /usr/local/sbin/buttoc-autodeploy && systemctl daemon-reload
+cd /opt/docker/buttoc && docker compose down && cd .. && rm -rf /opt/docker/buttoc /var/lib/buttoc-autodeploy
 ```
 
 Danach DNS-Eintrag `buttoc` entfernen. Andere Dienste sind nicht betroffen (keine Änderungen an

@@ -1,0 +1,10 @@
+[Unit]
+Description=buttoc.c3re.de: GitHub jede Minute auf neue Commits prüfen
+
+[Timer]
+OnCalendar=minutely
+AccuracySec=5s
+Unit=buttoc-autodeploy.service
+
+[Install]
+WantedBy=timers.target

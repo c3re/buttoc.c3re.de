@@ -1,0 +1,15 @@
+[Unit]
+Description=buttoc.c3re.de: neuen Stand von GitHub ausrollen
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/buttoc-autodeploy
+StateDirectory=buttoc-autodeploy
+Nice=10
+IOSchedulingClass=best-effort
+IOSchedulingPriority=7
+TimeoutStartSec=1h
+# Zeit für den Rückfall des Updaters bei Abbruch
+TimeoutStopSec=5min

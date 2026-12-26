@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# buttoc-autodeploy - rollt neue Commits auf main zeitnah aus (wau02, per systemd-Timer jede Minute).
+#
+# Vergleicht nur den Stand von main auf GitHub mit dem zuletzt behandelten Commit. Bauen, Gesundheitsprüfung,
+# Rückfall, Sperre und Meldung macht der c3re-Updater (c3re-docker-update --project buttoc).
+# Installiert als root-eigene Kopie in /usr/local/sbin, bewusst nicht aus dem Klon gestartet:
+# ein Push auf main darf kein root-Code auf dem Host werden.
+set -euo pipefail
+export LC_ALL=C GIT_TERMINAL_PROMPT=0
+
+PROJECT=buttoc
+DIR=/opt/docker/$PROJECT
+CLONE=$DIR/buttoc
+STATE=${STATE_DIRECTORY:-/var/lib/buttoc-autodeploy}/last-sha
+UPDATER=/usr/local/sbin/c3re-docker-update
+
+# Dem nächtlichen Lauf (03:30) die Sperre nicht wegnehmen, das Backup nicht stören: nächste Minute wieder.
+hm=$((10#$(date +%H%M)))
+if [ "$hm" -ge 320 ] && [ "$hm" -le 330 ]; then exit 0; fi
+case $(systemctl is-active backup.service || true) in active|activating|reloading) exit 0 ;; esac
+
+remote=$(timeout 30 git -C "$CLONE" ls-remote origin refs/heads/main | cut -f1) || remote=""
+if [[ ! $remote =~ ^[0-9a-f]{40}$ ]]; then echo "GitHub nicht erreichbar, nächster Versuch in einer Minute"; exit 0; fi
+if [ "$remote" = "$(cat "$STATE" 2>/dev/null || true)" ]; then exit 0; fi
+
+echo "neuer Stand auf main: ${remote:0:12}, starte Updater für $PROJECT"
+rc=0
+"$UPDATER" --project "$PROJECT" || rc=$?
+if [ "$rc" -eq 75 ]; then echo "Updater ist belegt, nächster Versuch in einer Minute"; exit 0; fi
+
+# Auch einen gescheiterten Commit merken, sonst würde er jede Minute neu gebaut und gemeldet.
+# Der nächtliche Lauf oder der nächste Push versucht es erneut.
+echo "$remote" > "$STATE"
+
+if ! cmp -s "$DIR/docker-compose.yml" "$CLONE/deploy/docker-compose.yml"; then
+  echo "WARNUNG: deploy/docker-compose.yml weicht von $DIR/docker-compose.yml ab, von Hand nachziehen (docs/SERVER.md)"
+fi
+if ! git -C "$CLONE" merge-base --is-ancestor "$remote" HEAD 2>/dev/null; then
+  echo "FEHLER: Klon enthält ${remote:0:12} nicht, git pull ist gescheitert (siehe Updater-Log)"
+  exit 1
+fi
+exit "$rc"
