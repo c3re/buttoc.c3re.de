@@ -1,6 +1,6 @@
 # Server: buttoc.c3re.de auf wau02
 
-Stand: 2026-12-16 abends (Button-Studio: Kreis-Editor, /admin mit je einem PDF-Knopf für 59 und 25 mm, Raster nach Badgematic-Vorlagen, 59 mm mit Ø 70 ohne Beschnitt, lokale Symbol-Erkennung)
+Stand: 2026-12-26 abends (Auto-Deploy bei Push auf `main`; Button-Studio: Kreis-Editor, /admin mit je einem PDF-Knopf für 59 und 25 mm, Raster nach Badgematic-Vorlagen, 59 mm mit Ø 70 ohne Beschnitt, lokale Symbol-Erkennung)
 
 | | |
 |---|---|
@@ -160,12 +160,15 @@ Traefik oder anderen Compose-Dateien).
   Von außen: ohne Login 401, falscher Benutzer oder falsches Passwort 401, richtiger Login 200, `protected: true`.
 - **2026-12-16 abends, Versatz-Felder raus** (Commit 3fb038d, eine sudo-Sitzung): Admin ohne „Versatz x/y“ (API nimmt
   `dx`/`dy` weiter an). Klon 5fe81d6 → 3fb038d, healthy, keine Telemetrie-Zeile; von außen `admin.js` byte-gleich.
-- **Noch nicht ausgerollt: eindeutige Namen, Status, Bibliothek, nur volle Bögen** (kommt nach dem Merge mit dem
-  nächtlichen Updater, kein sudo, Compose unverändert). Beim ersten Start wird `buttoc.db` einmalig umgestellt: neue
+- **2026-12-26, eindeutige Namen, Status, Bibliothek, nur volle Bögen** (Commit 045aa7e, ausgerollt 19:50 mit dem
+  ersten Lauf des Auto-Deploys, Compose unverändert). Beim ersten Start wurde `buttoc.db` einmalig umgestellt: neue
   Spalten `public`, `hidden`, `name_key`, neue Tabelle `sheets`. `copies` zählt ab dann die bestellte Gesamtzahl;
   schon Gedrucktes gilt als erledigt, Ausgewähltes wartet weiter. Doppelte Namen von früher bleiben bestehen.
-  Die App legt vorher selbst eine Sicherung an (`data/buttoc-vor-sammelboegen.db`). Das alte Image kann die umgestellte
+  Die App hat vorher selbst eine Sicherung angelegt (`data/buttoc-vor-sammelboegen.db`). Das alte Image kann die umgestellte
   Datenbank nicht lesen: Für den Rückweg Container stoppen, `buttoc.db-wal`/`-shm` entfernen und die Sicherung als
   `buttoc.db` zurückkopieren. Nach dem Ausrollen prüfen: `/status` und `/bibliothek` laden, `/admin` zeigt je Größe das Bogenraster.
+- **2026-12-26 abends, Auto-Deploy eingerichtet** (Commit e9c212b, eine sudo-Sitzung): `buttoc-autodeploy` (Skript,
+  Service, Timer) installiert, gemeinsamer Updater unverändert. Erster Lauf: Klon d8bf6cb → e9c212b, Bau und Start
+  in 13 s, healthy, 11 Klassen, keine Telemetrie-Zeile; von außen `healthz`, `/status` und `/bibliothek` 200.
 - Sicherheits-Schnellprüfung 15.12.: `ADMIN_PASSWORD` ist seit 16.12. gesetzt; offen bleibt die Bestätigung,
   dass Traefik `X-Forwarded-For` von außen verwirft (Rate-Limit/Admin-Sperre hängen daran).
