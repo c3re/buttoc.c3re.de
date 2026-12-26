@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#031202">
+  <meta name="robots" content="noindex">
+  <title>Bibliothek · Button Operation Center</title>
+  <link rel="icon" href="/static/img/logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/style.css?v=20261226a">
+</head>
+<body>
+  <main class="wrap wide">
+    <header class="head small">
+      <a href="/" aria-label="Zur Startseite"><img class="logo" src="/static/img/c3re-logo.png" alt="c3RE Logo" width="40" height="52"></a>
+      <h1>Bibliothek<span class="cursor">_</span></h1>
+    </header>
+
+    <p class="intro">
+      Designs, die andere für alle freigegeben haben. Such dir eins aus, gib ihm deinen eigenen Namen und press deinen Button.
+      <span class="en">Designs others have shared with everyone. Pick one, give it your own name and press your button.</span>
+    </p>
+    <p id="status" class="status" role="status" aria-live="polite">Lädt … / loading …</p>
+    <ul id="designs" class="designs"></ul>
+    <p><a class="btn btn-quiet back" href="/">Eigenes Bild hochladen <span class="en-inline">/ upload your own</span></a></p>
+
+    <footer class="foot">
+      <img src="/static/img/pattern.svg" alt="" class="pattern" aria-hidden="true">
+      <p>c3RE · <a href="/">buttoc.c3re.de</a></p>
+    </footer>
+  </main>
+  <noscript><p class="wrap status err">Bitte JavaScript einschalten. / Please enable JavaScript.</p></noscript>
+  <script src="/static/library.js?v=20261226a" defer></script>
+</body>
+</html>

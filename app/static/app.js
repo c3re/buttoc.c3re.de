@@ -19,6 +19,8 @@
   const zoom = $("zoom"), quality = $("quality"), nameInput = $("name"), submitBtn = $("submit");
   const qDpi = $("q-dpi"), qLabel = $("q-label"), qText = $("q-text"), qFill = $("q-fill");
   const lowNote = $("low-res-note"), lowNoteDpi = $("low-res-dpi"), submitLabel = $("submit-label");
+  const copiesInput = $("copies"), publicBox = $("public"), nameStatus = $("name-status");
+  const SMALL = 32 / 70; // 25-mm-Button: dasselbe Motiv verkleinert (app/pdf.py), dadurch entsprechend schärfer
   const METER_MAX = 450; // dpi am rechten Ende des Balkens
 
   let work = null;      // {token, w, h, alpha, min_dpi, good_dpi, min_crop_px, preview}
@@ -26,12 +28,13 @@
   let st = null;        // {rot, s, ox, oy, bg}
   let S = 0;            // Bühnengröße (CSS-Pixel)
   let busy = false;
+  let size = "59";      // Button-Größe: "59" oder "25"
 
   // ---------- Geometrie ----------
   const D = () => S * STAGE_FILL;
   const rotW = () => (st.rot % 2 ? work.h : work.w);
   const rotH = () => (st.rot % 2 ? work.w : work.h);
-  const dpiFor = (sizePx) => sizePx / (BLEED / 25.4);
+  const dpiFor = (sizePx) => sizePx / (BLEED / 25.4) / (size === "25" ? SMALL : 1);
   function scaleLimits() {
     const cover = D() / Math.min(rotW(), rotH());
     const min = work.alpha ? D() * MIN_ALPHA_FILL / Math.max(rotW(), rotH()) : cover;
@@ -312,8 +315,13 @@
     progress.hidden = true;
     busy = false;
     fileInput.value = "";
+    openEditor(res, "Upload fehlgeschlagen, bitte nochmal / upload failed, please retry");
+  }
+
+  /* Antwort von /api/prepare oder /api/library/…/prepare: Vorschau laden, Editor zeigen. */
+  function openEditor(res, failText) {
     if (res.status !== 200 || !res.json || !res.json.ok) {
-      status(pickStatus, (res.json && res.json.error) || "Upload fehlgeschlagen, bitte nochmal / upload failed, please retry", true);
+      status(pickStatus, (res.json && res.json.error) || failText, true);
       return;
     }
     const w = res.json;
@@ -325,6 +333,9 @@
       $("step-pick").hidden = true;
       $("step-place").hidden = false;
       $("bg-row").hidden = !work.alpha;
+      $("public-row").hidden = work.library; // steht schon in der Bibliothek
+      copiesInput.max = work.max_copies;
+      setCopies(copiesInput.value);
       st = { rot: 0, s: 1, ox: 0, oy: 0, bg: "#ffffff" };
       markSwatch();
       resize();
@@ -333,6 +344,15 @@
     };
     pic.onerror = () => status(pickStatus, "Vorschau konnte nicht geladen werden / preview failed", true);
     pic.src = w.preview;
+  }
+
+  /* Aus der Bibliothek: /?design=ID öffnet das Motiv im Editor, als wäre es hochgeladen worden. */
+  async function chooseDesign(id) {
+    busy = true;
+    status(pickStatus, "Design wird geladen … / loading design …");
+    const res = await post(`/api/library/${encodeURIComponent(id)}/prepare`, "{}");
+    busy = false;
+    openEditor(res, "Design konnte nicht geladen werden / could not load design");
   }
 
   fileInput.addEventListener("change", () => choose(fileInput.files[0]));
@@ -348,9 +368,53 @@
     status($("place-status"), "");
   }
   $("other").addEventListener("click", reset);
-  $("again").addEventListener("click", () => { reset(); nameInput.value = ""; window.scrollTo({ top: 0, behavior: "smooth" }); });
+  $("again").addEventListener("click", () => {
+    reset();
+    nameInput.value = "";
+    publicBox.checked = false;
+    setSize("59");
+    setCopies(1);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  });
 
-  // ---------- Schritt 3: abschicken ----------
+  // ---------- Schritt 3: Größe und Anzahl ----------
+  const sizeButtons = $("size").querySelectorAll("button");
+  function setSize(v) {
+    size = v;
+    sizeButtons.forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.size === v)));
+    if (st) update(); // die Auflösung hängt an der Druckgröße
+  }
+  sizeButtons.forEach((b) => b.addEventListener("click", () => setSize(b.dataset.size)));
+
+  function setCopies(v) {
+    copiesInput.value = Math.min(Number(copiesInput.max), Math.max(1, parseInt(v, 10) || 1));
+  }
+  $("less").addEventListener("click", () => setCopies(Number(copiesInput.value) - 1));
+  $("more").addEventListener("click", () => setCopies(Number(copiesInput.value) + 1));
+  copiesInput.addEventListener("change", () => setCopies(copiesInput.value));
+
+  // ---------- Schritt 4: Name (verbindlich prüft der Server beim Abschicken) ----------
+  nameInput.addEventListener("input", () => { nameStatus.textContent = ""; });
+  nameInput.addEventListener("change", async () => {
+    const name = nameInput.value.trim();
+    if (!name) return;
+    try {
+      const r = await fetch("/api/status?name=" + encodeURIComponent(name));
+      if (r.ok && nameInput.value.trim() === name) {
+        nameStatus.textContent = `„${name}“ ist schon vergeben, bitte nimm einen anderen Namen. / already taken`;
+      }
+    } catch (_) { /* offline: dann meldet es das Abschicken */ }
+  });
+
+  /* Eigene Namen nur auf diesem Gerät merken, damit die Status-Seite sie ohne Tippen zeigt. */
+  function remember(name) {
+    try {
+      const names = JSON.parse(localStorage.getItem("buttoc-names") || "[]").filter((n) => n !== name);
+      localStorage.setItem("buttoc-names", JSON.stringify([name, ...names].slice(0, 20)));
+    } catch (_) { /* Speicher gesperrt: Status geht auch per Eingabe */ }
+  }
+
+  // ---------- abschicken ----------
   async function send() {
     if (busy || !st) return;
     const placeStatus = $("place-status");
@@ -359,16 +423,25 @@
     busy = true;
     submitBtn.disabled = true;
     status(placeStatus, "Wird gesendet … / sending …");
-    const res = await post("/api/submit", JSON.stringify({ token: work.token, name, crop: crop(), rot: st.rot * 90, bg: st.bg }));
+    setCopies(copiesInput.value);
+    const copies = Number(copiesInput.value);
+    const res = await post("/api/submit", JSON.stringify({
+      token: work.token, name, crop: crop(), rot: st.rot * 90, bg: st.bg,
+      size, copies, public: publicBox.checked && !work.library,
+    }));
     busy = false;
     update();
     if (res.status !== 200 || !res.json || !res.json.ok) {
       status(placeStatus, (res.json && res.json.error) || "Senden fehlgeschlagen, bitte nochmal / sending failed, please retry", true);
+      if (res.status === 409) nameInput.focus();
       if (res.status === 410) setTimeout(reset, 3000);
       return;
     }
     $("done-preview").src = snapshot();
     $("done-name").textContent = res.json.name;
+    $("done-order").textContent = `${copies} × ${size === "25" ? "klein (25 mm)" : "groß (59 mm)"}`;
+    $("done-status").href = "/status?name=" + encodeURIComponent(res.json.name);
+    remember(res.json.name);
     $("step-place").hidden = true;
     $("done").hidden = false;
     $("done").focus();
@@ -410,6 +483,12 @@
     x.translate(-S / 2, -S / 2);
     drawImage(x);
     return c.toDataURL("image/png");
+  }
+
+  const design = new URLSearchParams(location.search).get("design");
+  if (design) {
+    history.replaceState(null, "", "/"); // Neuladen soll nicht wieder dasselbe Design öffnen
+    chooseDesign(design);
   }
 
   let rz = 0;

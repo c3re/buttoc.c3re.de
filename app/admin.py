@@ -1,4 +1,4 @@
-"""/admin: Motive prüfen, auswählen, Stückzahl setzen, Druckbogen als PDF.
+"""/admin: Motive prüfen, auswählen, Stückzahl setzen, volle Druckbögen als PDF.
 
 Ohne ADMIN_PASSWORD ist der Bereich offen (Testbetrieb). Mit Passwort: HTTP Basic Auth;
 der Benutzername muss ADMIN_USER sein, wenn gesetzt, sonst ist er beliebig. Ändernde Anfragen verlangen zusätzlich den Header X-Buttoc-Admin: 1,
@@ -11,15 +11,16 @@ import logging
 import os
 import secrets
 import time
+from dataclasses import asdict
 
-from fastapi import Depends, HTTPException, Request
+from fastapi import Depends, HTTPException, Query, Request
 from fastapi.responses import FileResponse, Response
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import BaseModel, ValidationError
 
 from . import crop as C
 from .main import STATIC, _client_ip, _rate_blocked, _rate_ok, _to_cloud, app, error, get_detector, get_share, get_store
 from .nextcloud import UploadError
-from .pdf import FORMATS, build_pdf, layout
+from .pdf import FORMATS, build_pdf
 
 log = logging.getLogger("buttoc.admin")
 
@@ -62,9 +63,12 @@ def admin_page():
 @app.get("/api/admin/jobs", dependencies=admin_only)
 def list_jobs():
     det = get_detector()
+    store = get_store()
     return {"ok": True, "detect": det.enabled, "classes": det.names,
             "protected": bool(os.environ.get("ADMIN_PASSWORD")),
-            "jobs": [j.as_dict() for j in get_store().list_jobs()]}
+            "jobs": [j.as_dict() for j in store.list_jobs()],
+            "queues": {key: {"slots": len(fmt.slots_mm), "jobs": store.queue(key)} for key, fmt in FORMATS.items()},
+            "sheets": [asdict(s) for s in store.list_sheets()]}
 
 
 def _job_file(jid: int, thumb: bool):
@@ -88,15 +92,17 @@ def job_png(jid: int):
 
 class JobPatch(BaseModel):
     status: str | None = None
-    copies: int | None = Field(default=None, ge=0, le=999)
+    copies: int | None = None
     size: str | None = None
+    hidden: bool | None = None  # aus der Bibliothek nehmen; die Einwilligung (public) kommt nur vom Upload
 
 
 @app.patch("/api/admin/jobs/{jid}", dependencies=admin_only)
 async def patch_job(jid: int, request: Request):
     try:
         body = JobPatch.model_validate_json(await request.body())
-        job = get_store().update_job(jid, status=body.status, copies=body.copies, size=body.size)
+        job = get_store().update_job(jid, status=body.status, copies=body.copies, size=body.size,
+                                     hidden=body.hidden)
     except (ValidationError, ValueError):
         return error(400, "Ungültige Änderung")
     if job is None:
@@ -122,36 +128,60 @@ def delete_job(jid: int):
     return {"ok": True, "note": cloud_note}
 
 
-class PdfIn(BaseModel):
-    size: str = "59"
-    start_slot: int = Field(default=1, ge=1, le=12)  # je Format bis zur Zahl der Plätze, siehe unten
-    dx: float = Field(default=0.0, ge=-10, le=10)
-    dy: float = Field(default=0.0, ge=-10, le=10)
+class SheetIn(BaseModel):
+    size: str
 
 
-@app.post("/api/admin/pdf", dependencies=admin_only)
-async def make_pdf(request: Request):
+@app.post("/api/admin/sheets", dependencies=admin_only)
+async def take_sheet(request: Request):
+    """Zieht den nächsten vollen Bogen. Das PDF gibt es danach beliebig oft unter /api/admin/sheets/{id}/pdf."""
     try:
-        body = PdfIn.model_validate_json(await request.body() or b"{}")
+        size = SheetIn.model_validate_json(await request.body()).size
     except ValidationError:
         return error(400, "Ungültige Angaben")
-    fmt = FORMATS.get(body.size)
-    if fmt is None or body.start_slot > len(fmt.slots_mm):
+    if size not in FORMATS:
         return error(400, "Ungültige Angaben")
     store = get_store()
-    # nur die gewählte Größe; mark_printed wählt danach alles dieser Größe ab (Freigabe weg)
-    jobs = [j for j in reversed(store.list_jobs()) if j.status == "approved" and j.copies > 0 and j.size == fmt.key]
-    if not jobs:
-        return error(400, f"Nichts zu drucken in {fmt.key} mm: erst Motive auswählen, Größe und Stückzahl setzen.")
-    pages = layout([(j.id, j.copies) for j in jobs], body.start_slot, len(fmt.slots_mm))
-    data = build_pdf(pages, store.png_path, body.dx, body.dy, title=f"buttoc Druckbogen {fmt.key} mm", size=fmt.key)
-    store.mark_printed({j.id: j.copies for j in jobs}, fmt.key)
-    total = sum(j.copies for j in jobs)
-    log.info("Druckbogen %s mm: %d Buttons auf %d Seiten", fmt.key, total, len(pages))
-    stamp = time.strftime("%Y%m%d-%H%M")
+    sheet = store.take_sheet(size)
+    if sheet is None:
+        return error(409, f"Noch kein voller Bogen: {len(store.queue(size))} von {len(FORMATS[size].slots_mm)} "
+                          f"Plätzen in {size} mm belegt.")
+    log.info("Bogen %d: %s mm, Aufträge %s", sheet.id, size, sheet.slots)
+    return {"ok": True, "sheet": asdict(sheet)}
+
+
+class SheetPatch(BaseModel):
+    ready: bool
+
+
+@app.patch("/api/admin/sheets/{sid}", dependencies=admin_only)
+async def patch_sheet(sid: int, request: Request):
+    """Bogen liegt gedruckt am Stand aus (oder doch nicht): davon hängt ab, was /status den Leuten sagt."""
+    try:
+        ready = SheetPatch.model_validate_json(await request.body()).ready
+    except ValidationError:
+        return error(400, "Ungültige Änderung")
+    sheet = get_store().set_sheet_ready(sid, ready)
+    if sheet is None:
+        return error(404, "Unbekannt")
+    return {"ok": True, "sheet": asdict(sheet)}
+
+
+@app.get("/api/admin/sheets/{sid}/pdf", dependencies=admin_only)
+def sheet_pdf(sid: int, dx: float = Query(0.0, ge=-10, le=10), dy: float = Query(0.0, ge=-10, le=10)):
+    store = get_store()
+    sheet = store.get_sheet(sid)
+    if sheet is None:
+        return error(404, "Unbekannt")
+    names = {jid: job.name for jid in set(sheet.slots) if (job := store.get_job(jid))}
+    if not names:
+        return error(410, "Alle Motive dieses Bogens sind gelöscht.")
+    data = build_pdf(sheet.slots, store.png_path, names, dx, dy,
+                     title=f"buttoc Bogen {sid} ({sheet.size} mm)", size=sheet.size)
+    stamp = time.strftime("%Y%m%d-%H%M", time.localtime(sheet.created))
     return Response(data, media_type="application/pdf", headers={
-        "Content-Disposition": f'attachment; filename="buttoc-{stamp}-{fmt.key}mm-{total}x.pdf"',
-        "X-Buttoc-Pages": str(len(pages)), "X-Buttoc-Buttons": str(total), "X-Buttoc-Size": fmt.key})
+        "Content-Disposition": f'attachment; filename="buttoc-{stamp}-{sheet.size}mm-bogen{sid}.pdf"',
+        "Cache-Control": "no-store"})
 
 
 @app.post("/api/admin/cloud-retry", dependencies=admin_only)

@@ -39,6 +39,11 @@ def sanitize_name(raw: str | None) -> str:
     return s
 
 
+def name_key(name: str) -> str:
+    """Vergleichsschlüssel für „schon vergeben“: Groß-/Kleinschreibung und Schreibvarianten zählen nicht."""
+    return unicodedata.normalize("NFKC", unicodedata.normalize("NFKC", name).casefold())
+
+
 def candidates(stem: str, limit: int = 99):
     """name.png, name-2.png, name-3.png, ..."""
     yield f"{stem}.png"

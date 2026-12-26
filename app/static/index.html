@@ -8,7 +8,7 @@
   <title>Button Operation Center · c3RE @ 40C3</title>
   <link rel="icon" href="/static/img/logo.svg" type="image/svg+xml">
   <link rel="preload" href="/static/fonts/jersey-10-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/static/style.css">
+  <link rel="stylesheet" href="/static/style.css?v=20261226a">
 </head>
 <body>
   <main class="wrap">
@@ -42,6 +42,12 @@
           <span class="en">the bigger and sharper, the better</span></span>
         <div id="progress" class="progress" hidden aria-hidden="true"><div id="bar"></div></div>
         <p id="pick-status" class="status" role="status" aria-live="polite"></p>
+        <nav class="more" aria-label="Bibliothek und Status">
+          <a class="btn btn-small btn-quiet" href="/bibliothek">★ Bibliothek <span class="en-inline">/ library</span></a>
+          <a class="btn btn-small btn-quiet" href="/status">Mein Status <span class="en-inline">/ my status</span></a>
+        </nav>
+        <span class="hint">Kein eigenes Bild? In der Bibliothek liegen Designs von anderen, die du auch pressen darfst.
+          <span class="en">No image? Pick a design others have shared in our library.</span></span>
       </div>
     </section>
 
@@ -85,12 +91,37 @@
 
         <p id="q-text" class="q-text"></p>
 
-        <h3 class="sub">3 · Name <span class="en-inline">/ name</span></h3>
+        <h3 class="sub">3 · Größe und Anzahl <span class="en-inline">/ size and quantity</span></h3>
+        <div class="order">
+          <div id="size" class="size-toggle" role="group" aria-label="Button-Größe">
+            <button type="button" data-size="59" aria-pressed="true">groß · 59 mm</button>
+            <button type="button" data-size="25" aria-pressed="false">klein · 25 mm</button>
+          </div>
+          <div class="stepper" role="group" aria-label="Anzahl">
+            <button id="less" type="button" aria-label="weniger">−</button>
+            <input id="copies" type="number" min="1" max="12" value="1" inputmode="numeric" aria-label="Anzahl">
+            <button id="more" type="button" aria-label="mehr">+</button>
+          </div>
+        </div>
+
+        <h3 class="sub">4 · Eindeutiger Name <span class="en-inline">/ unique name</span></h3>
         <label class="field" for="name">
           <input id="name" name="name" type="text" required maxlength="60" autocomplete="off"
-                 autocapitalize="off" spellcheck="false" enterkeyhint="send" placeholder="z. B. blahaj-mona">
-          <span class="hint">Unter diesem Namen holst du dein ausgedrucktes Motiv am Stand ab.
-            <span class="en">Use this name to pick up your printed design at our booth.</span></span>
+                 autocapitalize="off" spellcheck="false" enterkeyhint="send" placeholder="z. B. blahaj-mona"
+                 aria-describedby="name-status">
+          <span id="name-status" class="name-status" role="status" aria-live="polite"></span>
+          <span class="hint">Jeden Namen gibt es nur einmal. Er steht unter deinem ausgedruckten Motiv, und du siehst
+            damit nach, ob es schon gedruckt ist.
+            <span class="en">Every name exists only once. It is printed below your design, and you use it to check
+            whether your design has been printed.</span></span>
+        </label>
+
+        <label id="public-row" class="check">
+          <input id="public" type="checkbox" autocomplete="off">
+          <span>Darf dein Design in unserer öffentlichen Bibliothek für andere zur Verfügung stehen?
+            <span class="en">May we share your design with others in our public library?</span>
+            <small>Freiwillig. Design und Name sind dann für alle sichtbar, sobald wir das Motiv geprüft haben.
+              <span class="en">Optional. Design and name become public once we have checked them.</span></small></span>
         </label>
 
         <p id="low-res-note" class="low-res-note" role="note" hidden>
@@ -109,12 +140,15 @@
       <div class="box-body">
         <img id="done-preview" class="done-preview" alt="Dein Button">
         <p>Dein Button heißt <span class="en">Your button is called</span></p>
-        <p class="filename"><code id="done-name"></code></p>
-        <p>Komm an unseren Stand und nenn diesen Namen. Wir schauen uns dein Motiv an, drucken es aus und zeigen
-          dir an der Maschine, wie du deinen Button selbst presst. Gedruckt wird immer ein ganzer Bogen –
-          es kann also einen Moment dauern.
-          <span class="en">Come to our booth and tell us this name. We check your design, print it and show you how
-          to press your own button on the machine. We print whole sheets, so it may take a little while.</span></p>
+        <p class="filename"><code id="done-name"></code> <span id="done-order"></span></p>
+        <p>Merk dir diesen Namen, er gehört nur dir. Wir schauen uns dein Motiv an und drucken es, sobald ein ganzer
+          Bogen voll ist – es kann also einen Moment dauern. Ob es so weit ist, siehst du auf der Status-Seite.
+          <span class="en">Remember this name, it is yours alone. We check your design and print it as soon as a whole
+          sheet is full, so it may take a little while. The status page tells you when it is ready.</span></p>
+        <p><a id="done-status" class="btn btn-small" href="/status">Status ansehen <span class="en-inline">/ check status</span></a></p>
+        <p>Sobald dort „liegt bereit“ steht, kannst du deinen Button am Stand selbst pressen, auch außerhalb unserer
+          Öffnungszeiten.
+          <span class="en">Once it says “ready”, you can press your button at our booth, even outside our opening hours.</span></p>
 
         <div class="donate" role="group" aria-labelledby="donate-title">
           <h3 id="donate-title" class="sub"><span aria-hidden="true">♥</span> Kleine Spende? <span class="en-inline">/ small donation?</span></h3>
@@ -158,6 +192,6 @@
     </footer>
   </main>
   <noscript><p class="wrap status err">Bitte JavaScript einschalten – der Kreis-Editor braucht es. / Please enable JavaScript.</p></noscript>
-  <script src="/static/app.js" defer></script>
+  <script src="/static/app.js?v=20261226a" defer></script>
 </body>
 </html>

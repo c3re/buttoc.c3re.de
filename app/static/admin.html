@@ -7,7 +7,7 @@
   <meta name="robots" content="noindex, nofollow">
   <title>Admin · Button Operation Center</title>
   <link rel="icon" href="/static/img/logo.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/static/style.css?v=20261216e">
+  <link rel="stylesheet" href="/static/style.css?v=20261226a">
 </head>
 <body class="admin">
   <main class="wrap wide">
@@ -28,26 +28,29 @@
           <div class="print-size">
             <h3 class="print-size-title">Große Buttons · 59 mm</h3>
             <p id="summary-59" class="print-summary">–</p>
-            <label class="field">
-              <span class="label">Erster Platz</span>
-              <select id="start-59" data-size="59"></select>
-            </label>
-            <button id="pdf-59" class="btn make-pdf" type="button" data-size="59">PDF große Buttons</button>
+            <ol id="slots-59" class="slots slots-59" aria-hidden="true"></ol>
+            <button id="pdf-59" class="btn make-pdf" type="button" data-size="59" disabled>PDF große Buttons</button>
           </div>
           <div class="print-size">
             <h3 class="print-size-title">Kleine Buttons · 25 mm</h3>
             <p id="summary-25" class="print-summary">–</p>
-            <label class="field">
-              <span class="label">Erster Platz</span>
-              <select id="start-25" data-size="25"></select>
-            </label>
-            <button id="pdf-25" class="btn make-pdf" type="button" data-size="25">PDF kleine Buttons</button>
+            <ol id="slots-25" class="slots slots-25" aria-hidden="true"></ol>
+            <button id="pdf-25" class="btn make-pdf" type="button" data-size="25" disabled>PDF kleine Buttons</button>
           </div>
         </div>
-        <p class="hint">Jeder Knopf nimmt nur ausgewählte Motive seiner Größe – passendes Papier einlegen.
-          Im PDF-Viewer mit <strong>100 % / „Tatsächliche Größe“</strong> drucken, nicht „An Seite anpassen“.
-          Nach dem PDF sind alle Motive dieser Größe wieder abgewählt: für den nächsten Bogen neu auswählen.</p>
+        <p class="hint">Ausgewählte Motive sammeln sich hier von selbst. Gedruckt werden nur <strong>volle Bögen</strong>, ein PDF
+          pro Bogen; der Rest wartet auf den nächsten. Fehlen nur wenige, bei einem Motiv die Stückzahl erhöhen.
+          Passendes Papier einlegen und mit <strong>100 % / „Tatsächliche Größe“</strong> drucken, nicht „An Seite anpassen“.</p>
         <p id="pdf-status" class="status" role="status" aria-live="polite"></p>
+      </div>
+    </section>
+
+    <section id="sheets-box" class="box" hidden>
+      <h2 class="box-title"><span>Gezogene Bögen</span> <span class="star" aria-hidden="true">★</span></h2>
+      <div class="box-body">
+        <p class="hint">Erst wenn ein Bogen gedruckt am Stand liegt, auf <strong>„Liegt aus“</strong> klicken: Dann sehen die Leute
+          auf der Status-Seite, dass sie ihren Button pressen können, auch außerhalb der Öffnungszeiten.</p>
+        <ul id="sheets" class="sheets"></ul>
       </div>
     </section>
 
@@ -56,7 +59,8 @@
     <div class="filter" role="tablist">
       <button class="tab" data-filter="all" role="tab">Alle <span id="count-all"></span></button>
       <button class="tab" data-filter="new" role="tab">Neu <span id="count-new"></span></button>
-      <button class="tab" data-filter="approved" role="tab">Ausgewählt <span id="count-approved"></span></button>
+      <button class="tab" data-filter="waiting" role="tab">Wartet <span id="count-waiting"></span></button>
+      <button class="tab" data-filter="done" role="tab">Auf Bogen <span id="count-done"></span></button>
       <button id="cloud-retry" class="tab" type="button" hidden>Nextcloud nachholen</button>
     </div>
     <p id="list-status" class="status" role="status" aria-live="polite"></p>
@@ -76,15 +80,16 @@
           <button type="button" data-size="59">groß · 59</button>
           <button type="button" data-size="25">klein · 25</button>
         </div>
+        <button class="btn btn-small btn-quiet library" type="button" hidden></button>
         <div class="stepper" aria-label="Stückzahl">
           <button class="minus" type="button" aria-label="weniger">−</button>
-          <input class="copies" type="number" min="0" max="999" inputmode="numeric" aria-label="Stückzahl">
+          <input class="copies" type="number" min="1" max="999" inputmode="numeric" aria-label="Stückzahl">
           <button class="plus" type="button" aria-label="mehr">+</button>
         </div>
         <button class="btn btn-small btn-quiet delete" type="button">Löschen</button>
       </div>
     </article>
   </template>
-  <script src="/static/admin.js?v=20261216e" defer></script>
+  <script src="/static/admin.js?v=20261226a" defer></script>
 </body>
 </html>

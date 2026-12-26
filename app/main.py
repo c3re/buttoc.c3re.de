@@ -20,7 +20,7 @@ from .convert import ConversionError
 from .detect import Detector
 from .names import InvalidName, sanitize_name
 from .nextcloud import ShareClient, UploadError
-from .store import Store
+from .store import SIZES, NameTaken, Store
 
 log = logging.getLogger("buttoc")
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -33,6 +33,7 @@ MAX_JSON = 16 * 1024
 RATE_COUNT = int(os.environ.get("RATE_COUNT", "40"))  # Uploads pro IP ...
 RATE_WINDOW = int(os.environ.get("RATE_WINDOW", "600"))  # ... in so vielen Sekunden
 PARALLEL = int(os.environ.get("PARALLEL", "2"))  # gleichzeitige Bildverarbeitungen
+MAX_COPIES = int(os.environ.get("MAX_COPIES", "12"))  # Stückzahl, die man beim Upload höchstens bestellen kann
 WORK_TTL = 3600
 
 CSP = (
@@ -182,11 +183,7 @@ def prepare(request: Request, file: UploadFile | None = File(None)):
     try:
         img = C.load_working(data)
         del data
-        preview, _ctype = C.preview_bytes(img)
-        store = get_store()
-        token = store.new_token()
-        meta = {"w": img.width, "h": img.height, "alpha": img.mode == "RGBA"}
-        store.put_work(token, img, preview, meta)
+        return start_work(img)
     except ConversionError as exc:
         log.info("Bild abgelehnt (%s): %s", file.content_type, exc)
         return error(422, str(exc))
@@ -195,8 +192,17 @@ def prepare(request: Request, file: UploadFile | None = File(None)):
         return error(422, "Bild konnte nicht gelesen werden / could not read image")
     finally:
         _slots.release()
+
+
+def start_work(img: Image.Image, library: bool = False) -> dict:
+    """Arbeitskopie + Vorschau anlegen; Antwort ist das, was der Editor zum Start braucht."""
+    preview, _ctype = C.preview_bytes(img)
+    store = get_store()
+    token = store.new_token()
+    meta = {"w": img.width, "h": img.height, "alpha": img.mode == "RGBA", "library": library}
+    store.put_work(token, img, preview, meta)
     return {"ok": True, "token": token, **meta, "preview": f"/api/work/{token}/preview",
-            "min_dpi": C.MIN_DPI, "good_dpi": C.GOOD_DPI, "min_crop_px": C.MIN_CROP_PX}
+            "min_dpi": C.MIN_DPI, "good_dpi": C.GOOD_DPI, "min_crop_px": C.MIN_CROP_PX, "max_copies": MAX_COPIES}
 
 
 @app.get("/api/work/{token}/preview")
@@ -221,6 +227,9 @@ class SubmitIn(BaseModel):
     crop: CropIn
     rot: int = 0
     bg: str = Field(default="#ffffff", max_length=7)
+    size: str = "59"
+    copies: int = 1
+    public: bool = False  # Einwilligung für die öffentliche Bibliothek
 
 
 def _png(img: Image.Image, **kw) -> bytes:
@@ -238,17 +247,29 @@ async def submit(request: Request):
     return _submit(request, body)
 
 
+def _name_taken(store: Store, stem: str) -> JSONResponse:
+    free = store.free_name(stem)
+    return error(409, f"Der Name „{stem}“ ist schon vergeben. Frei ist zum Beispiel „{free}“. / "
+                      f"This name is already taken, “{free}” is available.")
+
+
 def _submit(request: Request, body: SubmitIn):
     try:
         stem = sanitize_name(body.name)
     except InvalidName:
         return error(400, "Bitte einen Wunschnamen angeben / please enter a name")
+    if body.size not in SIZES:
+        return error(400, "Ungültige Größe / invalid size")
+    if not 1 <= body.copies <= MAX_COPIES:
+        return error(400, f"Bitte 1 bis {MAX_COPIES} Stück wählen / please choose 1 to {MAX_COPIES} pieces")
     if not _rate_ok(_client_ip(request)):
         return error(429, "Zu viele Uploads, bitte kurz warten / too many uploads, please wait a bit")
     store = get_store()
     meta = store.work_meta(body.token)
     if meta is None:
         return error(410, "Sitzung abgelaufen, bitte das Bild nochmal wählen / session expired, please choose the image again")
+    if store.name_taken(stem):  # vor der Bildverarbeitung; verbindlich prüft add_job
+        return _name_taken(store, stem)
     crop = C.Crop(body.crop.x, body.crop.y, body.crop.size, body.rot)
     try:
         dpi = C.validate(meta["w"], meta["h"], crop, meta["alpha"])
@@ -273,7 +294,11 @@ def _submit(request: Request, body: SubmitIn):
         thumb_bytes = _png(thumb, format="WEBP", quality=85)
         circle = C.circle_png(square)
         del square
-        job = store.add_job(stem, png, thumb_bytes, dpi, sharp, flags)
+        # Motive aus der Bibliothek stehen dort schon: keine zweite Kopie veröffentlichen
+        job = store.add_job(stem, png, thumb_bytes, dpi, sharp, flags, size=body.size, copies=body.copies,
+                            public=body.public and not meta.get("library"))
+    except NameTaken:
+        return _name_taken(store, stem)
     except Exception:
         log.exception("Zuschnitt fehlgeschlagen")
         return error(500, "Zuschnitt fehlgeschlagen, bitte nochmal versuchen / processing failed, please retry")
@@ -282,8 +307,8 @@ def _submit(request: Request, body: SubmitIn):
     store.drop_work(body.token)
 
     filename = _to_cloud(store, job.id, stem, circle)
-    log.info("Auftrag %d: %s (%.0f dpi, Schärfe %.0f, Treffer %s, Cloud %s)",
-             job.id, stem, dpi, sharp, [f["label"] for f in flags] or "-", filename or "fehlt")
+    log.info("Auftrag %d: %s (%d × %s mm, %.0f dpi, Schärfe %.0f, Treffer %s, Cloud %s)",
+             job.id, stem, job.copies, job.size, dpi, sharp, [f["label"] for f in flags] or "-", filename or "fehlt")
     return {"ok": True, "name": stem, "filename": filename or f"{stem}.png", "dpi": round(dpi)}
 
 
@@ -300,6 +325,6 @@ def _to_cloud(store: Store, job_id: int, stem: str, circle: bytes) -> str | None
     return name
 
 
-from . import admin  # noqa: E402  (Routen registrieren sich an app)
+from . import admin, library, status  # noqa: E402  (Routen registrieren sich an app)
 
-__all__ = ["app", "admin"]
+__all__ = ["app", "admin", "library", "status"]

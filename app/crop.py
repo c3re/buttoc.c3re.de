@@ -140,8 +140,8 @@ def render(img: Image.Image, crop: Crop, bg: tuple[int, int, int]) -> Image.Imag
     return canvas
 
 
-def circle_png(square: Image.Image) -> bytes:
-    """Kreis (außen transparent) als PNG, für die Nextcloud."""
+def circle(square: Image.Image) -> Image.Image:
+    """Nur der Kreis, außen transparent (RGBA) – die Ecken gehören nicht zum Motiv."""
     scale = 4
     n = square.width
     mask = Image.new("L", (n * scale, n * scale), 0)
@@ -149,10 +149,17 @@ def circle_png(square: Image.Image) -> bytes:
 
     ImageDraw.Draw(mask).ellipse((0, 0, n * scale - 1, n * scale - 1), fill=255)
     mask = mask.resize((n, n), Image.Resampling.LANCZOS)
-    rgba = square.convert("RGBA")
-    rgba.putalpha(mask)
+    # Ecken auch in den Farbkanälen leeren: Alpha 0 allein ließe die Bildpunkte in der Datei stehen
+    out = Image.new("RGBA", (n, n), (0, 0, 0, 0))
+    out.paste(square.convert("RGB"), (0, 0), mask.point(lambda v: 255 if v else 0))
+    out.putalpha(mask)
+    return out
+
+
+def circle_png(square: Image.Image) -> bytes:
+    """Kreis (außen transparent) als PNG, für die Nextcloud."""
     buf = io.BytesIO()
-    rgba.save(buf, format="PNG", compress_level=6)
+    circle(square).save(buf, format="PNG", compress_level=6)
     return buf.getvalue()
 
 
@@ -164,4 +171,4 @@ def sharpness(square: Image.Image) -> float:
 
 
 __all__ = ["Crop", "CropError", "ConversionError", "load_working", "preview_bytes", "validate", "render",
-           "circle_png", "sharpness", "dpi_for", "output_px", "parse_color", "rotated_size"]
+           "circle", "circle_png", "sharpness", "dpi_for", "output_px", "parse_color", "rotated_size"]

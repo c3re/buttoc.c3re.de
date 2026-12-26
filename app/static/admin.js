@@ -1,4 +1,4 @@
-/* buttoc admin: Motive prüfen, auswählen, Stückzahl, Druckbogen. */
+/* buttoc admin: Motive prüfen, auswählen, Stückzahl, volle Druckbögen. */
 (() => {
   "use strict";
   const $ = (id) => document.getElementById(id);
@@ -8,17 +8,12 @@
     doppelsiegrune: "Doppel-Sigrune", happy_merchant: "„Happy Merchant“", isis: "IS-Symbolik", siegrune: "Sigrune",
     ss_skull: "SS-Totenkopf", swastika: "Hakenkreuz", wolfsangel: "Wolfsangel",
   };
-  // Plätze je Format wie in app/pdf.py FORMATS (zeilenweise von oben links)
-  const SLOTS = {
-    59: ["oben links", "oben rechts", "Mitte links", "Mitte rechts", "unten links", "unten rechts"],
-    25: [1, 2, 3, 4].flatMap((r) => ["links", "Mitte", "rechts"].map((c) => `Reihe ${r} ${c}`)),
-  };
-  let filter = "all", jobs = [], editing = false, busy = false;
+  const SHEETS_SHOWN = 10; // ausgelegte Bögen, die in der Liste bleiben
+  let filter = "all", jobs = [], queues = {}, sheets = [], editing = false, busy = false;
 
-  function fillSlots(size) {
-    const sel = $("start-" + size);
-    SLOTS[size].forEach((n, i) => sel.appendChild(new Option(`${i + 1} · ${n}`, String(i + 1))));
-  }
+  /* new = noch ansehen, waiting = ausgewählt und nicht (ganz) auf einem Bogen, done = alles auf Bögen */
+  const stateOf = (j) => (j.status === "new" ? "new" : j.open ? "waiting" : "done");
+  const minCopies = (j) => Math.max(1, j.printed); // unter das Gedruckte geht der Server nicht
 
   function status(el, msg, err) { el.textContent = msg || ""; el.classList.toggle("err", !!err); }
 
@@ -33,7 +28,7 @@
   async function load() {
     try {
       const j = await api("GET", "/api/admin/jobs");
-      jobs = j.jobs;
+      ({ jobs, queues, sheets } = j);
       $("open-warning").hidden = j.protected;
       $("detect-info").textContent = j.detect
         ? `Symbol-Prüfung aktiv (${j.classes.length} Klassen, lokal). Treffer sind nur Hinweise – bitte selbst ansehen.`
@@ -57,29 +52,67 @@
     return b;
   }
 
+  /* Nächster Bogen als Raster: belegte Plätze mit Motiv, freie leer. */
+  function renderQueue(size) {
+    const { slots, jobs: q } = queues[size];
+    const full = Math.floor(q.length / slots), rest = q.length % slots;
+    $("summary-" + size).textContent = full
+      ? `${full} ${full === 1 ? "voller Bogen" : "volle Bögen"} bereit${rest ? `, danach ${rest} von ${slots} Plätzen belegt` : ""}`
+      : q.length
+        ? `${rest} von ${slots} Plätzen belegt, noch ${slots - rest} bis zum vollen Bogen`
+        : "Nichts wartet: Motive auswählen.";
+    if (!busy) $("pdf-" + size).disabled = !full;
+    $("slots-" + size).replaceChildren(...Array.from({ length: slots }, (_, i) => {
+      const li = document.createElement("li");
+      if (q[i]) li.append(Object.assign(new Image(), { src: `/api/admin/jobs/${q[i]}/thumb`, alt: "" }));
+      return li;
+    }));
+  }
+
+  function renderSheets() {
+    $("sheets-box").hidden = !sheets.length;
+    const byId = new Map(jobs.map((j) => [j.id, j]));
+    const shown = [...sheets.filter((s) => !s.ready), ...sheets.filter((s) => s.ready).slice(0, SHEETS_SHOWN)];
+    $("sheets").replaceChildren(...shown.map((s) => {
+      const li = document.createElement("li");
+      li.classList.toggle("ready", !!s.ready);
+      const n = new Map();
+      s.slots.forEach((id) => n.set(id, (n.get(id) || 0) + 1));
+      const names = [...n].map(([id, c]) => `${byId.has(id) ? byId.get(id).name : `#${id} (gelöscht)`}${c > 1 ? ` ×${c}` : ""}`);
+      const text = document.createElement("div");
+      text.append(
+        Object.assign(document.createElement("strong"), { textContent: `Bogen ${s.id} · ${s.size} mm · ${fmtTime(s.created)}` }),
+        Object.assign(document.createElement("span"), { textContent: names.join(", ") }));
+      const pdf = Object.assign(document.createElement("a"), { className: "btn btn-small btn-quiet", href: `/api/admin/sheets/${s.id}/pdf`, textContent: "PDF" });
+      const ready = Object.assign(document.createElement("button"), { type: "button", textContent: s.ready ? "✓ Liegt aus" : "Liegt aus",
+        className: "btn btn-small" + (s.ready ? " btn-quiet" : "") });
+      ready.setAttribute("aria-pressed", String(!!s.ready));
+      ready.addEventListener("click", async () => {
+        try {
+          await api("PATCH", `/api/admin/sheets/${s.id}`, { ready: !s.ready });
+          status($("pdf-status"), "");
+        } catch (e) { status($("pdf-status"), "Ändern fehlgeschlagen: " + e.message, true); }
+        load();
+      });
+      li.append(text, pdf, ready);
+      return li;
+    }));
+  }
+
   function render() {
-    const counts = { new: 0, approved: 0, all: jobs.length };
-    jobs.forEach((j) => counts[j.status]++);
+    const counts = { new: 0, waiting: 0, done: 0, all: jobs.length };
+    jobs.forEach((j) => counts[stateOf(j)]++);
     for (const k of Object.keys(counts)) $("count-" + k).textContent = `(${counts[k]})`;
     document.querySelectorAll(".tab[data-filter]").forEach((t) => t.setAttribute("aria-selected", String(t.dataset.filter === filter)));
     $("cloud-retry").hidden = !jobs.some((j) => !j.cloud);
-
-    for (const size of Object.keys(SLOTS)) {
-      const todo = jobs.filter((j) => j.status === "approved" && j.copies > 0 && j.size === size);
-      const n = todo.reduce((a, j) => a + j.copies, 0);
-      const start = Number($("start-" + size).value) - 1;
-      const pages = n ? Math.ceil((n + start) / SLOTS[size].length) : 0;
-      $("summary-" + size).textContent = n
-        ? `${n} Button${n === 1 ? "" : "s"} aus ${todo.length} Motiv${todo.length === 1 ? "" : "en"} → ${pages} Seite${pages === 1 ? "" : "n"} A4`
-        : "Nichts offen: Motive auswählen, Größe und Stückzahl setzen.";
-      if (!busy) $("pdf-" + size).disabled = !n;
-    }
+    for (const size of Object.keys(queues)) renderQueue(size);
+    renderSheets();
 
     const list = $("jobs");
     list.textContent = "";
     const tpl = $("job-tpl");
     const q = $("search").value.trim().toLowerCase();
-    const shown = jobs.filter((j) => (filter === "all" || j.status === filter) && (!q || j.name.toLowerCase().includes(q)));
+    const shown = jobs.filter((j) => (filter === "all" || stateOf(j) === filter) && (!q || j.name.toLowerCase().includes(q)));
     if (!shown.length) list.appendChild(Object.assign(document.createElement("p"), { className: "hint", textContent: "Keine Motive." }));
     for (const j of shown) {
       const el = tpl.content.firstElementChild.cloneNode(true);
@@ -89,14 +122,19 @@
       thumb.src = `/api/admin/jobs/${j.id}/thumb`;
       thumb.addEventListener("click", () => window.open(`/api/admin/jobs/${j.id}/png`, "_blank", "noopener"));
       el.querySelector(".job-name").textContent = j.name;
-      el.querySelector(".job-meta").textContent = `#${j.id} · ${fmtTime(j.created)} · gedruckt: ${j.printed}`;
+      el.querySelector(".job-meta").textContent = `#${j.id} · ${fmtTime(j.created)} · auf Bögen: ${j.printed} von ${j.copies}`;
       const b = el.querySelector(".badges");
       for (const f of j.flags) b.appendChild(badge(`⚠ ${LABELS[f.label] || f.label} ${Math.round(f.score * 100)} %`, "danger"));
-      const dpi = Math.round(j.dpi); // wie im Editor: erst runden, dann einstufen
+      const dpi = Math.round(j.print_dpi); // wie im Editor: erst runden, dann einstufen
       b.appendChild(dpi >= 200
         ? badge(`${dpi} dpi`, dpi >= 300 ? "" : "warn")
         : badge(`${dpi} dpi · niedrige Auflösung`, "low"));
       if (!j.cloud) b.appendChild(badge("nicht in Nextcloud", "warn"));
+      const lib = el.querySelector(".library");
+      lib.hidden = !j.public; // ohne Einwilligung gibt es nichts zu zeigen
+      lib.textContent = j.hidden ? "Bibliothek: verborgen" : j.status === "approved" ? "Bibliothek: sichtbar" : "Bibliothek: nach Auswahl";
+      lib.setAttribute("aria-pressed", String(!j.hidden));
+      lib.addEventListener("click", () => patch(j, { hidden: !j.hidden }));
       const approve = el.querySelector(".approve");
       approve.textContent = j.status === "approved" ? "✓ Ausgewählt" : "Auswählen";
       approve.classList.toggle("btn-quiet", j.status !== "approved");
@@ -107,10 +145,11 @@
       });
       const copies = el.querySelector(".copies");
       copies.value = j.copies;
-      el.querySelector(".minus").addEventListener("click", () => patch(j, { copies: Math.max(0, j.copies - 1) }));
+      copies.min = minCopies(j);
+      el.querySelector(".minus").addEventListener("click", () => patch(j, { copies: Math.max(minCopies(j), j.copies - 1) }));
       el.querySelector(".plus").addEventListener("click", () => patch(j, { copies: Math.min(999, j.copies + 1) }));
       copies.addEventListener("focus", () => { editing = true; });
-      copies.addEventListener("change", () => { editing = false; patch(j, { copies: Math.max(0, Math.min(999, parseInt(copies.value, 10) || 0)) }); });
+      copies.addEventListener("change", () => { editing = false; patch(j, { copies: Math.max(minCopies(j), Math.min(999, parseInt(copies.value, 10) || 0)) }); });
       copies.addEventListener("blur", () => { editing = false; });
       const del = el.querySelector(".delete");
       let armed = 0;
@@ -134,36 +173,25 @@
 
   async function patch(j, body) {
     try {
-      const r = await api("PATCH", `/api/admin/jobs/${j.id}`, body);
-      Object.assign(j, r.job);
-      render();
-    } catch (e) { status($("list-status"), "Ändern fehlgeschlagen: " + e.message, true); }
+      await api("PATCH", `/api/admin/jobs/${j.id}`, body);
+    } catch (e) { status($("list-status"), "Ändern fehlgeschlagen: " + e.message, true); return; }
+    load(); // auch die Bögen ändern sich
   }
 
   document.querySelectorAll(".tab[data-filter]").forEach((t) => t.addEventListener("click", () => { filter = t.dataset.filter; render(); }));
-  document.querySelectorAll("select[id^='start-']").forEach((s) => s.addEventListener("change", render));
   $("search").addEventListener("input", render);
 
   async function makePdf(size) {
     const st = $("pdf-status");
     busy = true;
     document.querySelectorAll(".make-pdf").forEach((b) => { b.disabled = true; });
-    status(st, `PDF ${size} mm wird erstellt …`);
     try {
-      const r = await fetch("/api/admin/pdf", {
-        method: "POST", headers: H, credentials: "same-origin",
-        body: JSON.stringify({ size, start_slot: Number($("start-" + size).value) }),
-      });
-      if (!r.ok) { let j = null; try { j = await r.json(); } catch (_) { /* */ } throw new Error((j && j.error) || `HTTP ${r.status}`); }
-      const blob = await r.blob();
-      const name = (/filename="([^"]+)"/.exec(r.headers.get("content-disposition") || "") || [])[1] || "buttoc.pdf";
-      const url = URL.createObjectURL(blob);
-      const a = Object.assign(document.createElement("a"), { href: url, download: name });
+      const { sheet } = await api("POST", "/api/admin/sheets", { size });
+      const a = Object.assign(document.createElement("a"), { href: `/api/admin/sheets/${sheet.id}/pdf`, download: "" });
       document.body.appendChild(a);
       a.click();
       a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 60000);
-      status(st, `${name} heruntergeladen: ${r.headers.get("x-buttoc-buttons")} Buttons à ${r.headers.get("x-buttoc-size")} mm auf ${r.headers.get("x-buttoc-pages")} Seite(n). Alle ${size}-mm-Motive sind wieder abgewählt.`);
+      status(st, `Bogen ${sheet.id} (${size} mm) wird heruntergeladen. Nach dem Drucken unten auf „Liegt aus“ klicken.`);
     } catch (e) {
       status(st, "PDF fehlgeschlagen: " + e.message, true);
     }
@@ -180,7 +208,6 @@
     load();
   });
 
-  Object.keys(SLOTS).forEach(fillSlots);
   load();
   setInterval(() => { if (!editing && !document.hidden && document.activeElement !== $("search")) load(); }, 15000);
 })();

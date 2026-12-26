@@ -68,9 +68,9 @@ def prepare(client, data=None, name="x.png", ctype="image/png"):
     return client.post("/api/prepare", files={"file": (name, data or img_bytes(), ctype)})
 
 
-def submit(client, token, name="Katze", crop=(0, 0, 800), rot=0, bg="#ffffff"):
+def submit(client, token, name="Katze", crop=(0, 0, 800), rot=0, bg="#ffffff", **extra):
     return client.post("/api/submit", json={"token": token, "name": name, "rot": rot, "bg": bg,
-                                            "crop": dict(zip(("x", "y", "size"), crop))})
+                                            "crop": dict(zip(("x", "y", "size"), crop)), **extra})
 
 
 # ---------- öffentliche Seite ----------
@@ -136,12 +136,50 @@ def test_submit_ok_and_cloud_circle(client):
     assert main.app.state.store.get_work(tok) is None  # Arbeitskopie weg
 
 
-def test_submit_same_name_twice(client):
-    for _ in range(2):
-        tok = prepare(client).json()["token"]
-        assert submit(client, tok, name="belegt").status_code == 200
-    assert {"belegt-2.png", "belegt-3.png"} <= set(main.app.state.share.files)
-    assert [j.name for j in main.app.state.store.list_jobs()] == ["belegt", "belegt"]
+def test_submit_name_must_be_unique(client):
+    tok = prepare(client).json()["token"]
+    assert submit(client, tok, name="Blåhaj").status_code == 200
+    tok = prepare(client).json()["token"]
+    for same in ("Blåhaj", " blåhaj ", "BLÅHAJ.png"):
+        r = submit(client, tok, name=same)
+        assert r.status_code == 409 and "vergeben" in r.json()["error"], same
+    assert "-2“" in r.json()["error"]  # Vorschlag
+    # der Zuschnitt bleibt erhalten: mit anderem Namen geht es ohne neuen Upload weiter
+    assert submit(client, tok, name="Blåhaj-2").status_code == 200
+    assert [j.name for j in main.app.state.store.list_jobs()] == ["Blåhaj-2", "Blåhaj"]
+
+
+def test_submit_name_race_is_caught_by_db(client, monkeypatch):
+    """Zwei gleichzeitige Uploads: die Vorprüfung sieht den Namen noch frei, die Datenbank entscheidet."""
+    make_job(client, "Katze")
+    monkeypatch.setattr(main.app.state.store, "name_taken", lambda name: False)
+    tok = prepare(client).json()["token"]
+    r = submit(client, tok, name="katze")
+    assert r.status_code == 409 and len(main.app.state.store.list_jobs()) == 1
+    assert "Katze-2.png" not in main.app.state.share.files
+
+
+def test_submit_cloud_name_taken_elsewhere(client):
+    tok = prepare(client).json()["token"]
+    r = submit(client, tok, name="belegt")  # liegt schon in der Nextcloud, aber nicht als Auftrag
+    assert r.json()["name"] == "belegt" and r.json()["filename"] == "belegt-2.png"
+
+
+def test_submit_size_copies_public(client):
+    tok = prepare(client).json()["token"]
+    assert submit(client, tok, name="klein", size="25", copies=5, public=True).status_code == 200
+    j = main.app.state.store.list_jobs()[0]
+    assert (j.size, j.copies, j.public, j.status) == ("25", 5, True, "new")
+    make_job(client, "Standard")  # alte, noch offene Seite schickt die Felder nicht mit
+    j = main.app.state.store.list_jobs()[0]
+    assert (j.size, j.copies, j.public) == ("59", 1, False)
+
+
+@pytest.mark.parametrize("extra", [{"size": "38"}, {"copies": 0}, {"copies": 13}, {"copies": "viele"}])
+def test_submit_rejects_order(client, extra):
+    tok = prepare(client).json()["token"]
+    assert submit(client, tok, **extra).status_code == 400
+    assert main.app.state.store.list_jobs() == []
 
 
 def test_submit_unknown_token(client):
@@ -162,7 +200,7 @@ def test_submit_low_dpi_allowed(client):
 
 def test_prepare_reports_limits(client):
     j = prepare(client).json()
-    assert (j["min_dpi"], j["good_dpi"], j["min_crop_px"]) == (200, 300, 64)
+    assert (j["min_dpi"], j["good_dpi"], j["min_crop_px"], j["max_copies"]) == (200, 300, 64, 12)
 
 
 @pytest.mark.parametrize("crop,rot,msg", [
@@ -221,11 +259,36 @@ def test_end_to_end_marker_position(client):
 
 # ---------- Admin ----------
 
-def make_job(client, name="Katze", flags=()):
+def make_job(client, name="Katze", flags=(), approve=False, **extra):
     main.app.state.detector.hits = list(flags)
     tok = prepare(client).json()["token"]
-    assert submit(client, tok, name=name).status_code == 200
-    return main.app.state.store.list_jobs()[0]
+    assert submit(client, tok, name=name, **extra).status_code == 200
+    job = main.app.state.store.list_jobs()[0]
+    if approve:
+        patch(client, job, status="approved")
+    return job
+
+
+def patch(client, job, code=200, **body):
+    r = client.patch(f"/api/admin/jobs/{job.id}", json=body, headers=ADMIN)
+    assert r.status_code == code, r.text
+    return r.json()
+
+
+def take(client, size="59"):
+    return client.post("/api/admin/sheets", json={"size": size}, headers=ADMIN)
+
+
+def pdf_text(client, sid):
+    r = client.get(f"/api/admin/sheets/{sid}/pdf")
+    assert r.status_code == 200 and r.headers["content-type"] == "application/pdf"
+    pages = PdfReader(io.BytesIO(r.content)).pages
+    assert len(pages) == 1
+    return [t.strip() for t in pages[0].extract_text().split("\n")], r
+
+
+def state(client, name):
+    return client.get("/api/status", params={"name": name}).json()
 
 
 def test_admin_open_without_password(client):
@@ -276,14 +339,16 @@ def test_admin_mutation_needs_header(client):
     job = make_job(client)
     assert client.patch(f"/api/admin/jobs/{job.id}", json={"status": "approved"}).status_code == 403
     assert client.delete(f"/api/admin/jobs/{job.id}").status_code == 403
-    assert client.post("/api/admin/pdf", json={}).status_code == 403
+    assert client.post("/api/admin/sheets", json={"size": "59"}).status_code == 403
+    assert client.patch("/api/admin/sheets/1", json={"ready": True}).status_code == 403
 
 
 def test_admin_patch_and_reject(client):
     job = make_job(client)
     r = client.patch(f"/api/admin/jobs/{job.id}", json={"status": "approved", "copies": 3}, headers=ADMIN)
     assert r.json()["job"]["status"] == "approved" and r.json()["job"]["copies"] == 3
-    assert client.patch(f"/api/admin/jobs/{job.id}", json={"copies": -2}, headers=ADMIN).status_code == 400
+    for bad in (-2, 0, 1000):
+        patch(client, job, 400, copies=bad)
     assert client.patch(f"/api/admin/jobs/{job.id}", json={"status": "x"}, headers=ADMIN).status_code == 400
     assert client.get(f"/api/admin/jobs/{job.id}/thumb").status_code == 200
     assert client.delete(f"/api/admin/jobs/{job.id}", headers=ADMIN).json()["ok"]
@@ -292,54 +357,173 @@ def test_admin_patch_and_reject(client):
     assert client.get(f"/api/admin/jobs/{job.id}/thumb").status_code == 404
 
 
-def test_admin_pdf(client):
-    a = make_job(client, "A")
-    b = make_job(client, "B")
-    make_job(client, "nicht freigegeben")
-    rest = make_job(client, "freigegeben, Stückzahl 0")
-    client.patch(f"/api/admin/jobs/{a.id}", json={"status": "approved", "copies": 2}, headers=ADMIN)
-    client.patch(f"/api/admin/jobs/{b.id}", json={"status": "approved", "copies": 5}, headers=ADMIN)
-    client.patch(f"/api/admin/jobs/{rest.id}", json={"status": "approved", "copies": 0}, headers=ADMIN)
-    r = client.post("/api/admin/pdf", json={"start_slot": 1, "dx": 0, "dy": 0}, headers=ADMIN)
-    assert r.status_code == 200 and r.headers["content-type"] == "application/pdf"
-    assert r.headers["x-buttoc-buttons"] == "7" and "attachment" in r.headers["content-disposition"]
-    assert len(PdfReader(io.BytesIO(r.content)).pages) == 2
+def test_sheet_only_when_full(client):
+    a = make_job(client, "A", copies=2, approve=True)
+    make_job(client, "ungeprüft", copies=12)
+    r = take(client)
+    assert r.status_code == 409 and "2 von 6" in r.json()["error"]  # Ungeprüftes zählt nicht mit
+    b = make_job(client, "B", copies=5, approve=True)
+    q = client.get("/api/admin/jobs").json()["queues"]
+    assert q["59"] == {"slots": 6, "jobs": [a.id] * 2 + [b.id] * 5} and q["25"] == {"slots": 12, "jobs": []}
+    sheet = take(client).json()["sheet"]
+    assert sheet["slots"] == [a.id] * 2 + [b.id] * 4 and sheet["ready"] is None
+    # der siebte Button wartet auf den nächsten vollen Bogen
+    assert take(client).status_code == 409
     jobs = {j.name: j for j in main.app.state.store.list_jobs()}
-    assert (jobs["A"].printed, jobs["B"].printed) == (2, 5)
-    # nach dem PDF ist in dieser Größe nichts mehr angewählt: neu freigeben, um nachzudrucken
-    for name in ("A", "B", "freigegeben, Stückzahl 0"):
-        assert (jobs[name].status, jobs[name].copies) == ("new", 1), name
-    assert client.post("/api/admin/pdf", json={}, headers=ADMIN).status_code == 400
-    client.patch(f"/api/admin/jobs/{a.id}", json={"status": "approved"}, headers=ADMIN)
-    r = client.post("/api/admin/pdf", json={}, headers=ADMIN)
-    assert r.status_code == 200 and r.headers["x-buttoc-buttons"] == "1"
+    assert (jobs["A"].printed, jobs["A"].open) == (2, 0)
+    assert (jobs["B"].printed, jobs["B"].open, jobs["B"].status) == (4, 1, "approved")
+    patch(client, b, 400, copies=3)  # nicht unter das Gedruckte
+    patch(client, a, copies=7)  # nachdrucken: Stückzahl erhöhen
+    assert take(client).json()["sheet"]["slots"] == [a.id] * 5 + [b.id]
 
 
-def test_admin_pdf_by_size(client):
-    a = make_job(client, "Groß")
-    b = make_job(client, "Klein")
-    c = make_job(client, "Groß wartet")
-    client.patch(f"/api/admin/jobs/{a.id}", json={"status": "approved", "copies": 2}, headers=ADMIN)
-    client.patch(f"/api/admin/jobs/{c.id}", json={"status": "approved", "copies": 0}, headers=ADMIN)
-    r = client.patch(f"/api/admin/jobs/{b.id}", json={"status": "approved", "copies": 13, "size": "25"}, headers=ADMIN)
-    assert r.json()["job"]["size"] == "25"
-    assert client.patch(f"/api/admin/jobs/{b.id}", json={"size": "38"}, headers=ADMIN).status_code == 400
-    # 12 Plätze nur bei 25 mm
-    assert client.post("/api/admin/pdf", json={"size": "59", "start_slot": 7}, headers=ADMIN).status_code == 400
-    assert client.post("/api/admin/pdf", json={"size": "38"}, headers=ADMIN).status_code == 400
-    r = client.post("/api/admin/pdf", json={"size": "25", "start_slot": 12}, headers=ADMIN)
-    assert r.status_code == 200
-    assert r.headers["x-buttoc-buttons"] == "13" and r.headers["x-buttoc-size"] == "25"
-    assert "25mm" in r.headers["content-disposition"]
-    assert len(PdfReader(io.BytesIO(r.content)).pages) == 2  # 1 auf Platz 12, dann 12
-    jobs = {j.name: j for j in main.app.state.store.list_jobs()}
-    assert (jobs["Klein"].status, jobs["Klein"].copies, jobs["Klein"].printed) == ("new", 1, 13)
-    # andere Größe bleibt angewählt, auch mit Stückzahl 0
-    assert (jobs["Groß"].status, jobs["Groß"].copies, jobs["Groß"].printed) == ("approved", 2, 0)
-    assert (jobs["Groß wartet"].status, jobs["Groß wartet"].copies) == ("approved", 0)
-    assert client.post("/api/admin/pdf", json={"size": "25"}, headers=ADMIN).status_code == 400
-    r = client.post("/api/admin/pdf", json={}, headers=ADMIN)  # Standard: 59 mm
-    assert r.status_code == 200 and r.headers["x-buttoc-buttons"] == "2" and "59mm" in r.headers["content-disposition"]
+def test_sheet_pdf_repeatable_with_names(client):
+    a = make_job(client, "Katze", copies=5, approve=True)
+    make_job(client, "Mona Lisa", approve=True)
+    sid = take(client).json()["sheet"]["id"]
+    text, r = pdf_text(client, sid)
+    assert text == ["Katze"] * 5 + ["Mona Lisa"]
+    assert f"59mm-bogen{sid}.pdf" in r.headers["content-disposition"]
+    assert pdf_text(client, sid)[0] == text  # nochmal laden zählt nicht doppelt
+    assert main.app.state.store.get_job(a.id).printed == 5
+    client.delete(f"/api/admin/jobs/{a.id}", headers=ADMIN)
+    assert pdf_text(client, sid)[0] == ["Mona Lisa"]  # Gelöschtes wird nie wieder gedruckt
+    assert client.get("/api/admin/sheets/99/pdf").status_code == 404
+
+
+def test_sheet_gone_when_all_deleted(client):
+    a = make_job(client, copies=6, approve=True)
+    sid = take(client).json()["sheet"]["id"]
+    client.delete(f"/api/admin/jobs/{a.id}", headers=ADMIN)
+    assert client.get(f"/api/admin/sheets/{sid}/pdf").status_code == 410
+
+
+def test_sheets_by_size(client):
+    big = make_job(client, "Groß", copies=6, approve=True)
+    small = make_job(client, "Klein", size="25", copies=12, approve=True)
+    assert take(client, "38").status_code == 400
+    assert client.post("/api/admin/sheets", json={}, headers=ADMIN).status_code == 400
+    sheet = take(client, "25").json()["sheet"]
+    assert sheet["slots"] == [small.id] * 12 and "25mm" in pdf_text(client, sheet["id"])[1].headers["content-disposition"]
+    assert take(client, "25").status_code == 409
+    assert take(client).json()["sheet"]["slots"] == [big.id] * 6
+
+
+def test_unselect_and_size_change_leave_queue(client):
+    a = make_job(client, copies=6, approve=True)
+    patch(client, a, status="new")
+    assert take(client).status_code == 409
+    patch(client, a, status="approved", size="25")
+    assert take(client).status_code == 409
+    assert main.app.state.store.queue("25") == [a.id] * 6
+    patch(client, a, 400, size="38")
+
+
+def test_small_button_print_dpi(client):
+    a = make_job(client)  # 800 px auf 72 mm
+    dpi = lambda: client.get("/api/admin/jobs").json()["jobs"][0]["print_dpi"]  # noqa: E731
+    assert dpi() == pytest.approx(282.2, abs=0.1)
+    patch(client, a, size="25")
+    assert dpi() == pytest.approx(282.2 * 70 / 32, abs=0.2)
+
+
+# ---------- Status ----------
+
+def test_status_steps(client):
+    a = make_job(client, "Blåhaj", copies=8)
+    assert state(client, "blåhaj ") == {"ok": True, "name": "Blåhaj", "size": "59", "copies": 8, "state": "checking",
+                                        "ready": 0, "printing": 0, "missing": None}
+    patch(client, a, status="approved")
+    s = state(client, "Blåhaj")
+    assert (s["state"], s["missing"]) == ("waiting", 0)  # sein Bogen ist voll und als Nächstes dran
+    sid = take(client).json()["sheet"]["id"]
+    s = state(client, "Blåhaj")
+    # PDF gezogen heißt noch nicht, dass etwas am Stand liegt
+    assert (s["state"], s["ready"], s["printing"], s["missing"]) == ("printing", 0, 6, 4)
+    client.patch(f"/api/admin/sheets/{sid}", json={"ready": True}, headers=ADMIN)
+    s = state(client, "Blåhaj")
+    assert (s["state"], s["ready"], s["printing"], s["missing"]) == ("partly", 6, 0, 4)
+    make_job(client, "Rest", copies=4, approve=True)
+    sid = take(client).json()["sheet"]["id"]
+    assert state(client, "Blåhaj")["state"] == "partly" and state(client, "Rest")["state"] == "printing"
+    client.patch(f"/api/admin/sheets/{sid}", json={"ready": True}, headers=ADMIN)
+    assert state(client, "Blåhaj")["state"] == state(client, "Rest")["state"] == "ready"
+    client.patch(f"/api/admin/sheets/{sid}", json={"ready": False}, headers=ADMIN)  # verklickt
+    assert state(client, "Rest")["state"] == "printing"
+
+
+def test_status_missing_counts_own_sheet(client):
+    make_job(client, "A", copies=5, approve=True)
+    make_job(client, "B", copies=3, approve=True)
+    assert state(client, "A")["missing"] == 0
+    assert state(client, "B")["missing"] == 0  # erster Button von B kommt auf den vollen Bogen
+    make_job(client, "C", approve=True)
+    assert state(client, "C")["missing"] == 3
+
+
+def test_status_unknown_and_bad(client):
+    for name in ("gibt es nicht", "", "🙂"):
+        assert client.get("/api/status", params={"name": name}).status_code == 404, name
+    assert client.get("/api/status").status_code == 422
+    assert client.patch("/api/admin/sheets/7", json={"ready": True}, headers=ADMIN).status_code == 404
+    assert client.patch("/api/admin/sheets/7", json={}, headers=ADMIN).status_code == 400
+
+
+def test_status_needs_no_login_but_sheets_do(client, monkeypatch):
+    make_job(client)
+    monkeypatch.setenv("ADMIN_PASSWORD", "geheim")
+    assert client.get("/status").status_code == 200
+    assert state(client, "Katze")["state"] == "checking"
+    assert take(client).status_code == 401
+    assert client.get("/api/admin/sheets/1/pdf").status_code == 401
+
+
+# ---------- Bibliothek ----------
+
+def library(client):
+    return [i["name"] for i in client.get("/api/library").json()["items"]]
+
+
+def test_library_needs_consent_and_check(client):
+    a = make_job(client, "geteilt", public=True)
+    b = make_job(client, "privat", approve=True)
+    assert library(client) == []  # noch nicht angesehen
+    for j in (a, b):
+        assert client.get(f"/api/library/{j.id}/image").status_code == 404
+        assert client.post(f"/api/library/{j.id}/prepare").status_code == 404
+    patch(client, a, status="approved")
+    assert library(client) == ["geteilt"]
+    assert client.get("/bibliothek").status_code == 200 and 'href="/bibliothek"' in client.get("/").text
+    patch(client, a, hidden=True)
+    assert library(client) == [] and client.get(f"/api/library/{a.id}/image").status_code == 404
+    # Einwilligung kann die Crew nicht selbst setzen
+    client.patch(f"/api/admin/jobs/{b.id}", json={"public": True, "hidden": False}, headers=ADMIN)
+    assert library(client) == []
+    patch(client, a, hidden=False)
+    assert library(client) == ["geteilt"]
+
+
+def test_library_shows_only_the_circle(client):
+    a = make_job(client, public=True, approve=True)
+    r = client.get(f"/api/library/{a.id}/image")
+    im = Image.open(io.BytesIO(r.content))
+    assert r.headers["content-type"] == "image/webp" and im.mode == "RGBA"
+    assert im.getpixel((2, 2)) == (0, 0, 0, 0)  # Ecke leer, auch in den Farbkanälen
+    assert im.getpixel((im.width // 2, im.height // 2))[3] == 255
+
+
+def test_library_design_can_be_reused(client):
+    a = make_job(client, "Vorlage", public=True, approve=True)
+    j = client.post(f"/api/library/{a.id}/prepare").json()
+    assert j["library"] and j["alpha"] and j["w"] == j["h"] == 800  # ursprüngliche Auflösung, nicht hochgerechnet
+    work = main.app.state.store.get_work(j["token"])
+    assert work.getpixel((3, 3)) == (0, 0, 0, 0) and work.getpixel((400, 400)) == (200, 30, 30, 255)
+    assert submit(client, j["token"], name="Vorlage", crop=(0, 0, 800)).status_code == 409
+    r = submit(client, j["token"], name="meins", crop=(0, 0, 800), size="25", public=True)
+    assert r.status_code == 200 and r.json()["dpi"] == 282
+    job = main.app.state.store.list_jobs()[0]
+    assert (job.name, job.size, job.public) == ("meins", "25", False)  # steht schon in der Bibliothek
+    assert Image.open(main.app.state.store.png_path(job.id)).getpixel((425, 425)) == (200, 30, 30)
 
 
 def test_admin_cloud_retry(client):
