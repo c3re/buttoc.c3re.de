@@ -7,7 +7,7 @@
   <meta name="robots" content="noindex, nofollow">
   <title>Admin · Button Operation Center</title>
   <link rel="icon" href="/static/img/logo.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/static/style.css?v=20261226a">
+  <link rel="stylesheet" href="/static/style.css?v=20261226b">
 </head>
 <body class="admin">
   <main class="wrap wide">
@@ -30,16 +30,19 @@
             <p id="summary-59" class="print-summary">–</p>
             <ol id="slots-59" class="slots slots-59" aria-hidden="true"></ol>
             <button id="pdf-59" class="btn make-pdf" type="button" data-size="59" disabled>PDF große Buttons</button>
+            <button id="partial-59" class="btn btn-small btn-quiet partial" type="button" data-size="59" hidden></button>
           </div>
           <div class="print-size">
             <h3 class="print-size-title">Kleine Buttons · 25 mm</h3>
             <p id="summary-25" class="print-summary">–</p>
             <ol id="slots-25" class="slots slots-25" aria-hidden="true"></ol>
             <button id="pdf-25" class="btn make-pdf" type="button" data-size="25" disabled>PDF kleine Buttons</button>
+            <button id="partial-25" class="btn btn-small btn-quiet partial" type="button" data-size="25" hidden></button>
           </div>
         </div>
-        <p class="hint">Ausgewählte Motive sammeln sich hier von selbst. Gedruckt werden nur <strong>volle Bögen</strong>, ein PDF
-          pro Bogen; der Rest wartet auf den nächsten. Fehlen nur wenige, bei einem Motiv die Stückzahl erhöhen.
+        <p class="hint">Ausgewählte Motive sammeln sich hier von selbst. Ist ein <strong>Bogen voll</strong>, gibt es dafür ein PDF;
+          der Rest wartet auf den nächsten. Fehlen nur wenige, bei einem Motiv die Stückzahl erhöhen. Einen nicht vollen
+          Bogen gibt es nur mit extra Bestätigung, die freien Plätze sind dann verschenkt.
           Passendes Papier einlegen und mit <strong>100 % / „Tatsächliche Größe“</strong> drucken, nicht „An Seite anpassen“.</p>
         <p id="pdf-status" class="status" role="status" aria-live="polite"></p>
       </div>
@@ -90,6 +93,6 @@
       </div>
     </article>
   </template>
-  <script src="/static/admin.js?v=20261226a" defer></script>
+  <script src="/static/admin.js?v=20261226b" defer></script>
 </body>
 </html>

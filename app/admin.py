@@ -130,19 +130,21 @@ def delete_job(jid: int):
 
 class SheetIn(BaseModel):
     size: str
+    partial: bool = False  # auch einen nicht vollen Bogen; schickt die Oberfläche nur nach extra Bestätigung
 
 
 @app.post("/api/admin/sheets", dependencies=admin_only)
 async def take_sheet(request: Request):
     """Zieht den nächsten vollen Bogen. Das PDF gibt es danach beliebig oft unter /api/admin/sheets/{id}/pdf."""
     try:
-        size = SheetIn.model_validate_json(await request.body()).size
+        body = SheetIn.model_validate_json(await request.body())
     except ValidationError:
         return error(400, "Ungültige Angaben")
+    size = body.size
     if size not in FORMATS:
         return error(400, "Ungültige Angaben")
     store = get_store()
-    sheet = store.take_sheet(size)
+    sheet = store.take_sheet(size, partial=body.partial)
     if sheet is None:
         return error(409, f"Noch kein voller Bogen: {len(store.queue(size))} von {len(FORMATS[size].slots_mm)} "
                           f"Plätzen in {size} mm belegt.")

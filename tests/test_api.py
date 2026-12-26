@@ -1,5 +1,8 @@
 import base64
+import errno
 import io
+import os
+import re
 
 import pillow_heif
 import pytest
@@ -214,6 +217,35 @@ def test_submit_rejects_crop(client, crop, rot, msg):
     assert r.status_code == 422 and msg in r.json()["error"]
 
 
+def test_submit_with_huge_colour_profile(client):
+    # CMYK- und Druck-Profile sind oft über 1 MB: die Arbeitskopie muss trotzdem wieder lesbar sein
+    for mode, fmt in (("CMYK", "JPEG"), ("RGBA", "WEBP")):
+        buf = io.BytesIO()
+        Image.new(mode, (900, 900), (10, 200, 50, 120)).save(buf, fmt, icc_profile=os.urandom(1_800_000))
+        tok = prepare(client, buf.getvalue()).json()["token"]
+        r = submit(client, tok, name=f"Profil {mode}", crop=(0, 0, 900))
+        assert r.status_code == 200, r.text
+
+
+@pytest.mark.parametrize("exc,status,msg", [
+    (ValueError("/data/geheimer/pfad"), 500, "beim Zuschneiden (ValueError)"),
+    (MemoryError(), 500, "zu groß"),
+    (OSError(errno.ENOSPC, "No space left on device", "/data/geheimer/pfad"), 507, "Speicher auf unserem Server ist voll"),
+])
+def test_submit_failure_says_why(client, monkeypatch, caplog, exc, status, msg):
+    def broken(*a):
+        raise exc
+    tok = prepare(client).json()["token"]
+    monkeypatch.setattr(main.C, "render", broken)
+    r = submit(client, tok)
+    text = r.json()["error"]
+    assert r.status_code == status and msg in text and "geheim" not in text
+    ref = re.search(r"Fehler-Nr\. ([0-9a-f]{6})", text)[1]
+    assert ref in caplog.text  # die Crew findet die Ursache im Log
+    monkeypatch.undo()
+    assert submit(client, tok).status_code == 200  # Name und Arbeitskopie sind noch frei bzw. da
+
+
 def test_submit_requires_name(client):
     tok = prepare(client).json()["token"]
     assert submit(client, tok, name=" ").status_code == 400
@@ -375,6 +407,20 @@ def test_sheet_only_when_full(client):
     patch(client, b, 400, copies=3)  # nicht unter das Gedruckte
     patch(client, a, copies=7)  # nachdrucken: Stückzahl erhöhen
     assert take(client).json()["sheet"]["slots"] == [a.id] * 5 + [b.id]
+
+
+def test_partial_sheet_only_on_request(client):
+    a = make_job(client, "A", copies=2, approve=True)
+    b = make_job(client, "B", approve=True)
+    partial = lambda: client.post("/api/admin/sheets", json={"size": "59", "partial": True}, headers=ADMIN)  # noqa: E731
+    assert take(client).status_code == 409  # ohne ausdrücklichen Wunsch weiter nur volle Bögen
+    sheet = partial().json()["sheet"]
+    assert sheet["slots"] == [a.id, a.id, b.id]
+    assert pdf_text(client, sheet["id"])[0] == ["A", "A", "B"]
+    assert state(client, "B")["state"] == "printing"
+    assert partial().status_code == 409  # nichts wartet mehr: kein leerer Bogen
+    patch(client, a, copies=10)  # 8 offen: auch mit partial zuerst der volle Bogen, dann der Rest
+    assert [len(partial().json()["sheet"]["slots"]) for _ in range(2)] == [6, 2]
 
 
 def test_sheet_pdf_repeatable_with_names(client):

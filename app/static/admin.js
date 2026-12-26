@@ -52,6 +52,27 @@
     return b;
   }
 
+  /* Nicht voller Bogen: erster Klick fragt nach, erst der zweite druckt (ein Doppelklick zählt nicht als Bestätigung). */
+  let armed = {};
+  function disarm() {
+    clearTimeout(armed.timer);
+    if (armed.size) $("partial-" + armed.size).classList.remove("armed");
+    armed = {};
+  }
+  function partialPdf(size) {
+    if (busy) return;
+    const { slots, jobs: q } = queues[size];
+    if (armed.size === size) {
+      if (Date.now() - armed.at > 600) { disarm(); makePdf(size, true); }
+      return;
+    }
+    disarm();
+    armed = { size, count: q.length, at: Date.now(), timer: setTimeout(() => { disarm(); renderQueue(size); }, 6000) };
+    const free = slots - q.length, b = $("partial-" + size);
+    b.textContent = `Wirklich? ${free} ${free === 1 ? "Platz bleibt" : "Plätze bleiben"} leer`;
+    b.classList.add("armed");
+  }
+
   /* Nächster Bogen als Raster: belegte Plätze mit Motiv, freie leer. */
   function renderQueue(size) {
     const { slots, jobs: q } = queues[size];
@@ -62,6 +83,10 @@
         ? `${rest} von ${slots} Plätzen belegt, noch ${slots - rest} bis zum vollen Bogen`
         : "Nichts wartet: Motive auswählen.";
     if (!busy) $("pdf-" + size).disabled = !full;
+    const partial = $("partial-" + size);
+    partial.hidden = !rest || full > 0; // erst die vollen Bögen
+    if (armed.size === size && armed.count !== rest) disarm(); // Bestätigt wird, was man gerade gesehen hat
+    if (armed.size !== size) partial.textContent = `Trotzdem drucken (${rest} von ${slots})`;
     $("slots-" + size).replaceChildren(...Array.from({ length: slots }, (_, i) => {
       const li = document.createElement("li");
       if (q[i]) li.append(Object.assign(new Image(), { src: `/api/admin/jobs/${q[i]}/thumb`, alt: "" }));
@@ -81,7 +106,8 @@
       const names = [...n].map(([id, c]) => `${byId.has(id) ? byId.get(id).name : `#${id} (gelöscht)`}${c > 1 ? ` ×${c}` : ""}`);
       const text = document.createElement("div");
       text.append(
-        Object.assign(document.createElement("strong"), { textContent: `Bogen ${s.id} · ${s.size} mm · ${fmtTime(s.created)}` }),
+        Object.assign(document.createElement("strong"), { textContent: `Bogen ${s.id} · ${s.size} mm · ${fmtTime(s.created)}`
+          + (s.slots.length < queues[s.size].slots ? ` · ${s.slots.length} von ${queues[s.size].slots} Plätzen` : "") }),
         Object.assign(document.createElement("span"), { textContent: names.join(", ") }));
       const pdf = Object.assign(document.createElement("a"), { className: "btn btn-small btn-quiet", href: `/api/admin/sheets/${s.id}/pdf`, textContent: "PDF" });
       const ready = Object.assign(document.createElement("button"), { type: "button", textContent: s.ready ? "✓ Liegt aus" : "Liegt aus",
@@ -181,12 +207,12 @@
   document.querySelectorAll(".tab[data-filter]").forEach((t) => t.addEventListener("click", () => { filter = t.dataset.filter; render(); }));
   $("search").addEventListener("input", render);
 
-  async function makePdf(size) {
+  async function makePdf(size, partial = false) {
     const st = $("pdf-status");
     busy = true;
     document.querySelectorAll(".make-pdf").forEach((b) => { b.disabled = true; });
     try {
-      const { sheet } = await api("POST", "/api/admin/sheets", { size });
+      const { sheet } = await api("POST", "/api/admin/sheets", { size, partial });
       const a = Object.assign(document.createElement("a"), { href: `/api/admin/sheets/${sheet.id}/pdf`, download: "" });
       document.body.appendChild(a);
       a.click();
@@ -198,6 +224,7 @@
     busy = false;
     load();
   }
+  document.querySelectorAll(".partial").forEach((b) => b.addEventListener("click", () => partialPdf(b.dataset.size)));
   document.querySelectorAll(".make-pdf").forEach((b) => b.addEventListener("click", () => makePdf(b.dataset.size)));
 
   $("cloud-retry").addEventListener("click", async () => {

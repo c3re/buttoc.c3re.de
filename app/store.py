@@ -118,10 +118,13 @@ class Store:
             self._db.execute("BEGIN IMMEDIATE")
             try:
                 yield
+                self._db.execute("COMMIT")
             except BaseException:
-                self._db.execute("ROLLBACK")
+                # Auch nach gescheitertem COMMIT aufräumen, sonst schlägt jedes weitere BEGIN fehl.
+                # Bei voller Platte rollt SQLite schon selbst zurück.
+                if self._db.in_transaction:
+                    self._db.execute("ROLLBACK")
                 raise
-            self._db.execute("COMMIT")
 
     def _migrate(self) -> None:
         cols = self._columns()
@@ -158,7 +161,8 @@ class Store:
     def put_work(self, token: str, img: Image.Image, preview: bytes, meta: dict) -> None:
         d = self._work_dir(token)
         d.mkdir()
-        img.save(d / "work.png", format="PNG", compress_level=1)
+        # Ohne Farbprofil: der Druck nutzt es nicht, und eins über 1 MB (üblich bei CMYK) könnte Pillow nicht mehr öffnen
+        img.save(d / "work.png", format="PNG", compress_level=1, icc_profile=None)
         (d / "preview").write_bytes(preview)
         (d / "meta.json").write_text(json.dumps(meta))
 
@@ -283,7 +287,7 @@ class Store:
                     self._db.execute(f"UPDATE jobs SET {col} = ? WHERE id = ?", (val, int(jid)))
         return self.get_job(jid)
 
-    # ---------- Sammelbögen: gedruckt wird nur, wenn alle Plätze belegt sind ----------
+    # ---------- Sammelbögen: gedruckt wird, wenn alle Plätze belegt sind (oder die Crew es ausdrücklich will) ----------
 
     def queue(self, size: str) -> list[int]:
         """Wartende Buttons dieser Größe, ein Eintrag (Auftragsnummer) je Button, ältester Auftrag zuerst."""
@@ -292,13 +296,13 @@ class Store:
                                     "AND size = ? AND copies > printed ORDER BY id", (size,)).fetchall()
         return [r["id"] for r in rows for _ in range(r["open"])]
 
-    def take_sheet(self, size: str) -> Sheet | None:
+    def take_sheet(self, size: str, partial: bool = False) -> Sheet | None:
         """Nimmt den nächsten vollen Bogen aus der Warteschlange und zählt ihn als gedruckt.
-        None, solange nicht alle Plätze belegt sind."""
+        None, solange nicht alle Plätze belegt sind; mit `partial` reicht ein belegter Platz."""
         n = len(FORMATS[size].slots_mm)
         with self._tx():
             slots = self.queue(size)[:n]
-            if len(slots) < n:
+            if len(slots) < (1 if partial else n):
                 return None
             for jid in slots:
                 self._db.execute("UPDATE jobs SET printed = printed + 1 WHERE id = ?", (jid,))
