@@ -1,8 +1,10 @@
 """buttoc.c3re.de – Button Operation Center: Motive platzieren und drucken; gepresst wird am Stand selbst."""
 
+import errno
 import io
 import logging
 import os
+import secrets
 import threading
 import time
 from collections import defaultdict, deque
@@ -253,6 +255,23 @@ def _name_taken(store: Store, stem: str) -> JSONResponse:
                       f"This name is already taken, “{free}” is available.")
 
 
+def _failed(exc: Exception, step: str) -> JSONResponse:
+    """Sagt, woran es lag. Einzelheiten (Pfade, Stacktrace) nur ins Log, dort mit derselben Fehler-Nr."""
+    ref = secrets.token_hex(3)
+    log.error("Upload abgebrochen, Fehler-Nr. %s, Schritt: %s", ref, step, exc_info=exc)
+    if getattr(exc, "errno", None) in (errno.ENOSPC, errno.EDQUOT) or "disk is full" in str(exc):
+        return error(507, "Der Speicher auf unserem Server ist voll, bitte am Stand Bescheid sagen "
+                          f"(Fehler-Nr. {ref}) / our server is out of disk space, please tell the crew")
+    if isinstance(exc, MemoryError):
+        return error(500, f"Das Bild ist zu groß zum Verarbeiten, bitte kleiner hochladen (Fehler-Nr. {ref}) / "
+                          "the image is too large to process, please upload a smaller one")
+    de, en = step.split(" / ")
+    return error(500, f"Fehler auf unserem Server beim {de} ({type(exc).__name__}). An deinem Ausschnitt liegt es nicht. "
+                      f"Bitte das Bild als PNG oder JPG neu speichern und nochmal hochladen. Klappt das nicht, am Stand "
+                      f"die Fehler-Nr. {ref} nennen / server error while {en}, not caused by your crop. Please re-save the "
+                      f"image as PNG or JPG and upload it again, or tell the crew error no. {ref}")
+
+
 def _submit(request: Request, body: SubmitIn):
     try:
         stem = sanitize_name(body.name)
@@ -279,14 +298,18 @@ def _submit(request: Request, body: SubmitIn):
 
     if not _slots.acquire(timeout=90):
         return error(503, "Gerade viel los, bitte nochmal versuchen / busy, please try again")
+    step = "Öffnen des Bildes / opening the image"
     try:
         img = store.get_work(body.token)
         if img is None:
             return error(410, "Sitzung abgelaufen, bitte das Bild nochmal wählen / session expired, please choose the image again")
+        step = "Zuschneiden / cropping"
         square = C.render(img, crop, bg)
         del img
+        step = "Prüfen des Motivs / checking the artwork"
         sharp = C.sharpness(square)
         flags = get_detector().detect(square)
+        step = "Umwandeln / converting"
         out_dpi = C.dpi_for(square.width)
         png = _png(square, format="PNG", compress_level=6, dpi=(out_dpi, out_dpi))
         thumb = square.copy()
@@ -294,14 +317,14 @@ def _submit(request: Request, body: SubmitIn):
         thumb_bytes = _png(thumb, format="WEBP", quality=85)
         circle = C.circle_png(square)
         del square
+        step = "Speichern / saving"
         # Motive aus der Bibliothek stehen dort schon: keine zweite Kopie veröffentlichen
         job = store.add_job(stem, png, thumb_bytes, dpi, sharp, flags, size=body.size, copies=body.copies,
                             public=body.public and not meta.get("library"))
     except NameTaken:
         return _name_taken(store, stem)
-    except Exception:
-        log.exception("Zuschnitt fehlgeschlagen")
-        return error(500, "Zuschnitt fehlgeschlagen, bitte nochmal versuchen / processing failed, please retry")
+    except Exception as exc:
+        return _failed(exc, step)
     finally:
         _slots.release()
     store.drop_work(body.token)

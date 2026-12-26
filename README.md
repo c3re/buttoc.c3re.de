@@ -81,9 +81,11 @@ Motivkreis; die Bildecken außerhalb des Kreises werden entfernt. „Nehmen“ �
 - Liste aller Motive mit Vorschau (Klick = volle Auflösung), Namenssuche, Filter Neu / Wartet / Auf Bogen.
 - **Auswählen** heißt: angesehen und in Ordnung. Größe und Stückzahl kommen vom Upload und lassen sich ändern.
   **Löschen** entfernt lokal und in der Nextcloud.
-- **Druckbogen:** Ausgewählte Motive sammeln sich je Größe von selbst, ältester Auftrag zuerst. Gedruckt werden **nur
-  volle Bögen** (6 × 59 mm bzw. 12 × 25 mm), ein PDF pro Bogen; vorher ist der Knopf gesperrt, der Rest wartet.
+- **Druckbogen:** Ausgewählte Motive sammeln sich je Größe von selbst, ältester Auftrag zuerst. Gedruckt werden
+  **volle Bögen** (6 × 59 mm bzw. 12 × 25 mm), ein PDF pro Bogen; vorher ist der Knopf gesperrt, der Rest wartet.
   Fehlen am Ende ein paar Buttons, bei einem Motiv die Stückzahl erhöhen. So wird auch nachgedruckt.
+  Ein **nicht voller Bogen** geht über „Trotzdem drucken“ und eine zweite Bestätigung
+  (`POST /api/admin/sheets {size, partial: true}`); die freien Plätze bleiben leer.
 - **Gezogene Bögen:** Jedes PDF lässt sich beliebig oft neu laden (zählt nicht doppelt). Nach dem Drucken und Auslegen
   auf **„Liegt aus“** klicken, davon hängt der Status für die Leute ab. Wird ein Motiv gelöscht, bleibt sein
   Platz bei erneutem Laden leer.

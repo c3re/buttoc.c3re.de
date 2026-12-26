@@ -71,6 +71,7 @@ EOF
 ```
 
 Logs enthalten nur Auftragsnummer, Wunschname, dpi, Prüftreffer und Dateinamen (Access-Log ist aus), keine IP-Adressen und nicht den Freigabelink.
+Bricht ein Upload ab, nennt die Meldung eine Fehler-Nr.; die Ursache steht im Log: `docker compose logs app | grep -A 30 <Fehler-Nr.>`.
 
 ## Admin-Passwort
 

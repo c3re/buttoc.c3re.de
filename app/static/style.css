@@ -238,6 +238,8 @@ input[type="range"] { width: 100%; height: 36px; accent-color: var(--green); bac
 .print-size { display: flex; flex-direction: column; border: 2px solid var(--moss); padding: 12px 12px 14px; min-width: 0; }
 .print-size-title { margin: 0 0 6px; font: 400 26px/1 var(--head); color: var(--light); letter-spacing: .02em; }
 .print-summary { font: 400 22px/1.1 var(--head); color: var(--green); margin: 0 0 12px; }
+.partial { margin-top: 10px; }
+.partial.armed, .partial.armed:hover { background: var(--pink); border-color: var(--pink); color: var(--dark); }
 .slots { list-style: none; margin: 0 0 14px; padding: 0; display: grid; gap: 6px; justify-content: start; }
 .slots-59 { grid-template-columns: repeat(2, 56px); }
 .slots-25 { grid-template-columns: repeat(3, 40px); }

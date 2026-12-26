@@ -432,7 +432,9 @@
     busy = false;
     update();
     if (res.status !== 200 || !res.json || !res.json.ok) {
-      status(placeStatus, (res.json && res.json.error) || "Senden fehlgeschlagen, bitte nochmal / sending failed, please retry", true);
+      status(placeStatus, (res.json && res.json.error) || (res.status
+        ? `Der Server hat nicht richtig geantwortet (Fehler ${res.status}), bitte gleich nochmal / server error, please retry`
+        : "Keine Verbindung zum Server, bitte Internet prüfen und nochmal / no connection, please check and retry"), true);
       if (res.status === 409) nameInput.focus();
       if (res.status === 410) setTimeout(reset, 3000);
       return;

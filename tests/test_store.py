@@ -1,4 +1,5 @@
 import os
+import sqlite3
 import time
 
 import pytest
@@ -179,3 +180,26 @@ def test_concurrent_reads_and_writes(tmp_path):
     for t in threads:
         t.join()
     assert errors == []
+
+
+def test_failed_commit_does_not_block_later_writes(tmp_path):
+    store = Store(tmp_path)
+
+    class FailingCommit:
+        def __init__(self, db):
+            self.db, self.fail = db, True
+
+        def execute(self, sql, *args):
+            if sql == "COMMIT" and self.fail:
+                self.fail = False
+                raise sqlite3.OperationalError("disk I/O error")
+            return self.db.execute(sql, *args)
+
+        def __getattr__(self, name):
+            return getattr(self.db, name)
+
+    store._db = FailingCommit(store._db)
+    with pytest.raises(sqlite3.OperationalError, match="I/O"):
+        store.add_job("Katze", b"p", b"t", 300, 50, [])
+    assert not store.name_taken("Katze")
+    assert store.add_job("Katze", b"p", b"t", 300, 50, []).name == "Katze"

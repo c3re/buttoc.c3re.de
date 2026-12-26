@@ -87,13 +87,15 @@ def validate(w: int, h: int, crop: Crop, has_alpha: bool) -> float:
     if has_alpha:
         # Transparente Motive: Hintergrundfarbe füllt den Rest, das Motiv muss aber im Kreis liegen
         if crop.size > max(rw, rh) / MIN_ALPHA_FILL + tol:
-            raise CropError("Motiv ist zu klein im Kreis / artwork too small in the circle")
+            raise CropError("Dein Motiv ist zu klein im Kreis, bitte größer ziehen / your artwork is too small in the circle, please zoom in")
         cx, cy = crop.x + crop.size / 2, crop.y + crop.size / 2
         if not (-tol <= cx <= rw + tol and -tol <= cy <= rh + tol):
-            raise CropError("Motiv liegt außerhalb des Kreises / artwork outside the circle")
+            raise CropError("Dein Motiv liegt außerhalb der Kreismitte, bitte in den Kreis schieben / "
+                            "your artwork is off-centre, please move it into the circle")
     else:
         if crop.x < -tol or crop.y < -tol or crop.x + crop.size > rw + tol or crop.y + crop.size > rh + tol:
-            raise CropError("Das Bild muss den äußeren Rand ganz ausfüllen / the image must fill the outer edge")
+            raise CropError("Dein Bild füllt den Kreis nicht bis zum äußeren Rand aus. Bitte größer ziehen oder „Füllen“ antippen / "
+                            "your image does not fill the circle up to the outer edge, please zoom in or tap “Füllen”")
     # Niedrige Auflösung wird nicht abgelehnt (Editor warnt deutlich, Admin markiert sie).
     # Nur gegen entartete Ausschnitte: mindestens MIN_CROP_PX, bei kleineren Bildern die kurze Seite.
     if crop.size < min(MIN_CROP_PX, rw, rh) - tol:

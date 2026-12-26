@@ -18,7 +18,7 @@ lokale Hate-Symbol-Erkennung (onnxruntime), Kopie in eine Nextcloud-Freigabe per
   erzeugen (`.venv/bin/python tools/girocode.py`); Spende bleibt freiwillig, kein Betrag im QR, kein Zahlungsdienst.
 - Im Druck-PDF nur Motive und darunter der eindeutige Name, keine Linien/Marken (Papier ist vorperforiert).
   Klasse „Antifa“ wird nie gemeldet.
-- Gedruckt werden nur volle Bögen (`Store.take_sheet`). `copies` = bestellt, `printed` = auf gezogenen Bögen,
+- Gedruckt werden volle Bögen (`Store.take_sheet`), nicht volle nur mit extra Bestätigung der Crew (`partial`). `copies` = bestellt, `printed` = auf gezogenen Bögen,
   ausgelegt erst mit `sheets.ready` – nur dann sagt /status „liegt bereit“ (Leute kommen auch außerhalb der Öffnungszeiten).
 - Namen sind eindeutig (Index auf `jobs.name_key`) und zugleich die ID für /status; dort nie ein Bild zeigen.
 - Bibliothek: nur mit Einwilligung (`public`, kommt nur vom Upload) UND Auswahl durch die Crew; nach außen nur der Kreis.
