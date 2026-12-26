@@ -1,5 +1,6 @@
 """Ablage unter /data: Arbeitskopien (kurzlebig) und Aufträge (SQLite + PNG)."""
 
+import itertools
 import json
 import re
 import secrets
@@ -7,14 +8,30 @@ import shutil
 import sqlite3
 import threading
 import time
-from dataclasses import asdict, dataclass, field
+from contextlib import contextmanager
+from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
 
 from PIL import Image
 
+from .names import MAX_LEN, name_key
+from .pdf import FORMATS
+
 TOKEN_RE = re.compile(r"^[A-Za-z0-9_-]{20,64}$")
 STATUSES = ("new", "approved")
-SIZES = ("59", "25")  # Button-Ø in mm, siehe app/pdf.py FORMATS
+SIZES = tuple(FORMATS)  # Button-Ø in mm
+
+# Seit der ersten Fassung dazugekommene Spalten; ältere Datenbanken bekommen sie per ALTER TABLE
+NEW_COLUMNS = {
+    "size": "TEXT NOT NULL DEFAULT '59'",
+    "public": "INTEGER NOT NULL DEFAULT 0",  # Einwilligung aus dem Upload: darf in die Bibliothek
+    "hidden": "INTEGER NOT NULL DEFAULT 0",  # von der Crew aus der Bibliothek genommen
+    "name_key": "TEXT",  # siehe names.name_key; eindeutig, NULL nur bei doppelten Namen von vor der Pflicht
+}
+
+
+class NameTaken(ValueError):
+    pass
 
 
 @dataclass
@@ -26,13 +43,39 @@ class Job:
     sharp: float
     flags: list = field(default_factory=list)
     status: str = "new"
-    copies: int = 1
-    printed: int = 0
+    copies: int = 1  # bestellte Stückzahl insgesamt
+    printed: int = 0  # davon schon auf gezogenen Bögen (ausgelegt sind sie erst mit Sheet.ready)
     cloud: str | None = None
     size: str = "59"
+    public: bool = False
+    hidden: bool = False
+
+    @property
+    def open(self) -> int:
+        """Buttons, die noch auf einen vollen Bogen warten (nur ausgewählte Motive)."""
+        return max(0, self.copies - self.printed) if self.status == "approved" else 0
+
+    @property
+    def in_library(self) -> bool:
+        """Öffentlich nur mit Einwilligung UND nachdem die Crew das Motiv angesehen und ausgewählt hat."""
+        return self.public and not self.hidden and self.status == "approved"
 
     def as_dict(self) -> dict:
-        return asdict(self)
+        # print_dpi: dpi gilt für 59 mm; 25 mm druckt dieselben Pixel kleiner, also schärfer
+        return asdict(self) | {"open": self.open, "print_dpi": round(self.dpi / FORMATS[self.size].scale, 1)}
+
+
+@dataclass
+class Sheet:
+    """Ein voller Bogen, dessen PDF die Crew gezogen hat: Aufträge in Platz-Reihenfolge."""
+    id: int
+    size: str
+    created: float
+    slots: list[int]
+    ready: float | None = None  # ab wann er gedruckt am Stand ausliegt (bestätigt die Crew)
+
+
+_JOB_FIELDS = tuple(f.name for f in fields(Job))
 
 
 class Store:
@@ -52,11 +95,55 @@ class Store:
             id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, created REAL NOT NULL,
             dpi REAL NOT NULL, sharp REAL NOT NULL, flags TEXT NOT NULL DEFAULT '[]',
             status TEXT NOT NULL DEFAULT 'new', copies INTEGER NOT NULL DEFAULT 1,
-            printed INTEGER NOT NULL DEFAULT 0, cloud TEXT, size TEXT NOT NULL DEFAULT '59')""")
-        # Datenbanken von vor dem 25-mm-Format (Stand 2026-12-15) bekommen die Spalte nachträglich
-        cols = {r["name"] for r in self._db.execute("PRAGMA table_info(jobs)")}
-        if "size" not in cols:
-            self._db.execute("ALTER TABLE jobs ADD COLUMN size TEXT NOT NULL DEFAULT '59'")
+            printed INTEGER NOT NULL DEFAULT 0, cloud TEXT)""")
+        self._backup_old_db()
+        with self._tx():
+            self._migrate()
+
+    def _columns(self) -> set[str]:
+        return {r["name"] for r in self._db.execute("PRAGMA table_info(jobs)")}
+
+    def _backup_old_db(self) -> None:
+        """Vor der einmaligen Umstellung in _migrate: der Updater rollt nachts aus, von Hand sichert da niemand."""
+        backup = self.root / "buttoc-vor-sammelboegen.db"
+        empty = self._db.execute("SELECT 1 FROM jobs LIMIT 1").fetchone() is None
+        if empty or backup.exists() or "name_key" in self._columns():
+            return
+        self._db.execute("VACUUM INTO ?", (str(backup),))
+
+    @contextmanager
+    def _tx(self):
+        """Mehrere Änderungen ganz oder gar nicht, unter der Sperre."""
+        with self._lock:
+            self._db.execute("BEGIN IMMEDIATE")
+            try:
+                yield
+            except BaseException:
+                self._db.execute("ROLLBACK")
+                raise
+            self._db.execute("COMMIT")
+
+    def _migrate(self) -> None:
+        cols = self._columns()
+        for col, decl in NEW_COLUMNS.items():
+            if col not in cols:
+                self._db.execute(f"ALTER TABLE jobs ADD COLUMN {col} {decl}")
+        self._db.execute("CREATE UNIQUE INDEX IF NOT EXISTS jobs_name_key ON jobs (name_key)")
+        self._db.execute("""CREATE TABLE IF NOT EXISTS sheets (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, size TEXT NOT NULL, created REAL NOT NULL, slots TEXT NOT NULL,
+            ready REAL)""")
+        if "name_key" in cols:
+            return
+        # Einmalig für Datenbanken von vor den Sammelbögen (Stand 2026-12-16):
+        # Der erste Auftrag behält den Namen für sich, spätere gleichnamige bleiben ohne Schlüssel bestehen.
+        for r in self._db.execute("SELECT id, name FROM jobs ORDER BY id").fetchall():
+            self._db.execute("UPDATE OR IGNORE jobs SET name_key = ? WHERE id = ?", (name_key(r["name"]), r["id"]))
+        # `copies` war „nächster Bogen“ und wurde nach dem Druck auf 1/abgewählt gesetzt, jetzt ist es die
+        # Gesamtzahl: Gedrucktes gilt als erledigt, dafür Ausgewähltes kommt obendrauf.
+        self._db.execute("UPDATE jobs SET status = 'new', copies = 1 "
+                         "WHERE status = 'approved' AND copies = 0 AND printed = 0")
+        self._db.execute("UPDATE jobs SET copies = printed + CASE status WHEN 'approved' THEN copies ELSE 0 END, "
+                         "status = 'approved' WHERE printed > 0")
 
     # ---------- Arbeitskopien ----------
 
@@ -120,18 +207,42 @@ class Store:
     # ---------- Aufträge ----------
 
     def _row(self, r: sqlite3.Row) -> Job:
-        d = dict(r)
-        d["flags"] = json.loads(d["flags"])
+        d = {k: r[k] for k in _JOB_FIELDS}
+        d.update(flags=json.loads(d["flags"]), public=bool(d["public"]), hidden=bool(d["hidden"]))
         return Job(**d)
 
-    def add_job(self, name: str, png: bytes, thumb: bytes, dpi: float, sharp: float, flags: list) -> Job:
+    def name_taken(self, name: str) -> bool:
+        return self.find_job(name) is not None
+
+    def find_job(self, name: str) -> Job | None:
         with self._lock:
-            cur = self._db.execute(
-                "INSERT INTO jobs (name, created, dpi, sharp, flags) VALUES (?, ?, ?, ?, ?)",
-                (name, time.time(), round(dpi, 1), round(sharp, 1), json.dumps(flags)))
-            jid = cur.lastrowid
-        self.png_path(jid).write_bytes(png)
-        self.thumb_path(jid).write_bytes(thumb)
+            r = self._db.execute("SELECT * FROM jobs WHERE name_key = ?", (name_key(name),)).fetchone()
+        return self._row(r) if r else None
+
+    def free_name(self, name: str) -> str:
+        """Vorschlag, wenn der Wunschname vergeben ist: Name-2, Name-3 …"""
+        for i in itertools.count(2):
+            cand = f"{name[:MAX_LEN - 5].rstrip(' ._-')}-{i}"
+            if not self.name_taken(cand):
+                return cand
+
+    def add_job(self, name: str, png: bytes, thumb: bytes, dpi: float, sharp: float, flags: list,
+                size: str = "59", copies: int = 1, public: bool = False) -> Job:
+        """Legt den Auftrag an; NameTaken, wenn der Name schon vergeben ist."""
+        if size not in SIZES:
+            raise ValueError("size")
+        with self._tx():
+            try:
+                jid = self._db.execute(
+                    "INSERT INTO jobs (name, name_key, created, dpi, sharp, flags, size, copies, public) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    (name, name_key(name), time.time(), round(dpi, 1), round(sharp, 1), json.dumps(flags),
+                     size, copies, int(public))).lastrowid
+            except sqlite3.IntegrityError:
+                raise NameTaken(name) from None
+            # Dateien vor dem COMMIT: schlägt das Schreiben fehl, bleibt auch der Name frei
+            self.png_path(jid).write_bytes(png)
+            self.thumb_path(jid).write_bytes(thumb)
         return self.get_job(jid)
 
     def png_path(self, jid: int) -> Path:
@@ -150,35 +261,74 @@ class Store:
             rows = self._db.execute("SELECT * FROM jobs ORDER BY id DESC").fetchall()
         return [self._row(r) for r in rows]
 
+    def list_library(self) -> list[Job]:
+        return [j for j in self.list_jobs() if j.in_library]
+
     def update_job(self, jid: int, status: str | None = None, copies: int | None = None,
-                   cloud: str | None = None, size: str | None = None) -> Job | None:
+                   cloud: str | None = None, size: str | None = None, hidden: bool | None = None) -> Job | None:
         if status is not None and status not in STATUSES:
             raise ValueError("status")
         if size is not None and size not in SIZES:
             raise ValueError("size")
-        if copies is not None and not 0 <= copies <= 999:
-            raise ValueError("copies")
-        with self._lock:
-            if status is not None:
-                self._db.execute("UPDATE jobs SET status = ? WHERE id = ?", (status, int(jid)))
-            if copies is not None:
-                self._db.execute("UPDATE jobs SET copies = ? WHERE id = ?", (copies, int(jid)))
-            if cloud is not None:
-                self._db.execute("UPDATE jobs SET cloud = ? WHERE id = ?", (cloud, int(jid)))
-            if size is not None:
-                self._db.execute("UPDATE jobs SET size = ? WHERE id = ?", (size, int(jid)))
+        with self._tx():
+            job = self.get_job(jid)
+            if job is None:
+                return None
+            # nie unter das schon Gedruckte: sonst bliebe ein späteres „+1“ wirkungslos
+            if copies is not None and not max(1, job.printed) <= copies <= max(999, job.printed):
+                raise ValueError("copies")
+            for col, val in (("status", status), ("copies", copies), ("cloud", cloud), ("size", size),
+                             ("hidden", None if hidden is None else int(hidden))):
+                if val is not None:
+                    self._db.execute(f"UPDATE jobs SET {col} = ? WHERE id = ?", (val, int(jid)))
         return self.get_job(jid)
 
-    def mark_printed(self, counts: dict[int, int], size: str) -> None:
-        """Nach dem Druckbogen: Zähler erhöhen und alles dieser Größe abwählen (Freigabe weg, Stückzahl 1 wie
-        bei neuen Motiven), damit für den nächsten Bogen bewusst neu ausgewählt wird. Gedruckte und in dieser
-        Größe ausgewählte mit Stückzahl 0; andere Größe bleibt unberührt."""
+    # ---------- Sammelbögen: gedruckt wird nur, wenn alle Plätze belegt sind ----------
+
+    def queue(self, size: str) -> list[int]:
+        """Wartende Buttons dieser Größe, ein Eintrag (Auftragsnummer) je Button, ältester Auftrag zuerst."""
+        with self._lock:  # Bedingung wie Job.open
+            rows = self._db.execute("SELECT id, copies - printed AS open FROM jobs WHERE status = 'approved' "
+                                    "AND size = ? AND copies > printed ORDER BY id", (size,)).fetchall()
+        return [r["id"] for r in rows for _ in range(r["open"])]
+
+    def take_sheet(self, size: str) -> Sheet | None:
+        """Nimmt den nächsten vollen Bogen aus der Warteschlange und zählt ihn als gedruckt.
+        None, solange nicht alle Plätze belegt sind."""
+        n = len(FORMATS[size].slots_mm)
+        with self._tx():
+            slots = self.queue(size)[:n]
+            if len(slots) < n:
+                return None
+            for jid in slots:
+                self._db.execute("UPDATE jobs SET printed = printed + 1 WHERE id = ?", (jid,))
+            sid = self._db.execute("INSERT INTO sheets (size, created, slots) VALUES (?, ?, ?)",
+                                   (size, time.time(), json.dumps(slots))).lastrowid
+        return self.get_sheet(sid)
+
+    def _sheet(self, r: sqlite3.Row) -> Sheet:
+        return Sheet(r["id"], r["size"], r["created"], json.loads(r["slots"]), r["ready"])
+
+    def get_sheet(self, sid: int) -> Sheet | None:
         with self._lock:
-            for jid, n in counts.items():
-                self._db.execute("UPDATE jobs SET printed = printed + ?, status = 'new', copies = 1 WHERE id = ?",
-                                 (n, int(jid)))
-            self._db.execute("UPDATE jobs SET status = 'new', copies = 1 "
-                             "WHERE status = 'approved' AND size = ? AND copies = 0", (size,))
+            r = self._db.execute("SELECT * FROM sheets WHERE id = ?", (int(sid),)).fetchone()
+        return self._sheet(r) if r else None
+
+    def list_sheets(self) -> list[Sheet]:
+        with self._lock:
+            rows = self._db.execute("SELECT * FROM sheets ORDER BY id DESC").fetchall()
+        return [self._sheet(r) for r in rows]
+
+    def set_sheet_ready(self, sid: int, ready: bool) -> Sheet | None:
+        with self._lock:
+            self._db.execute("UPDATE sheets SET ready = ? WHERE id = ?", (time.time() if ready else None, int(sid)))
+        return self.get_sheet(sid)
+
+    def in_print(self, jid: int) -> int:
+        """Buttons auf Bögen, deren PDF gezogen, die aber noch nicht als ausgelegt bestätigt sind."""
+        with self._lock:
+            rows = self._db.execute("SELECT slots FROM sheets WHERE ready IS NULL").fetchall()
+        return sum(json.loads(r["slots"]).count(jid) for r in rows)
 
     def delete_job(self, jid: int) -> Job | None:
         job = self.get_job(jid)

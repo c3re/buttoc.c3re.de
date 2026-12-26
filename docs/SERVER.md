@@ -10,7 +10,7 @@ Stand: 2026-12-16 abends (Button-Studio: Kreis-Editor, /admin mit je einem PDF-K
 | Compose | `/opt/docker/buttoc/docker-compose.yml` (= `deploy/docker-compose.yml` aus diesem Repo) |
 | Quelle | `/opt/docker/buttoc/buttoc/` = Git-Klon von `https://github.com/c3re/buttoc.c3re.de` (Build-Kontext) |
 | Geheimnis | `/opt/docker/buttoc/.env` (0600, root): `NC_SHARE_URL` = Nextcloud-Freigabelink, `ADMIN_USER` und `ADMIN_PASSWORD` (Admin-Login, gesetzt seit 16.12.). **Nie ins Repo.** |
-| Daten | `/opt/docker/buttoc/data/` → `/data` im Container (Besitzer UID 10001): `buttoc.db` (SQLite, Aufträge), `jobs/` (Druck-PNG + Vorschau), `work/` (Arbeitskopien, verfallen nach 1 h) |
+| Daten | `/opt/docker/buttoc/data/` → `/data` im Container (Besitzer UID 10001): `buttoc.db` (SQLite, Aufträge und gezogene Bögen), `jobs/` (Druck-PNG + Vorschau), `work/` (Arbeitskopien, verfallen nach 1 h) |
 | Proxy | Traefik v3 (`/opt/docker/traefik`), Netz `traefik_proxy`, Router `buttoc`/`buttoc-secure`, Zertifikat über Resolver `http` (Let's Encrypt HTTP-01) |
 | Container | Dienst `app`, Port 8000 intern, `mem_limit: 2g`, `restart: always`, Healthcheck `/healthz` (schlägt fehl, wenn `/data` nicht beschreibbar ist) |
 | Ablage | Nextcloud-Freigabe auf cloud.c3re.de (Ordner mit Schreibrecht) |
@@ -144,5 +144,12 @@ Traefik oder anderen Compose-Dateien).
   Von außen: ohne Login 401, falscher Benutzer oder falsches Passwort 401, richtiger Login 200, `protected: true`.
 - **2026-12-16 abends, Versatz-Felder raus** (Commit 3fb038d, eine sudo-Sitzung): Admin ohne „Versatz x/y“ (API nimmt
   `dx`/`dy` weiter an). Klon 5fe81d6 → 3fb038d, healthy, keine Telemetrie-Zeile; von außen `admin.js` byte-gleich.
+- **Noch nicht ausgerollt: eindeutige Namen, Status, Bibliothek, nur volle Bögen** (kommt nach dem Merge mit dem
+  nächtlichen Updater, kein sudo, Compose unverändert). Beim ersten Start wird `buttoc.db` einmalig umgestellt: neue
+  Spalten `public`, `hidden`, `name_key`, neue Tabelle `sheets`. `copies` zählt ab dann die bestellte Gesamtzahl;
+  schon Gedrucktes gilt als erledigt, Ausgewähltes wartet weiter. Doppelte Namen von früher bleiben bestehen.
+  Die App legt vorher selbst eine Sicherung an (`data/buttoc-vor-sammelboegen.db`). Das alte Image kann die umgestellte
+  Datenbank nicht lesen: Für den Rückweg Container stoppen, `buttoc.db-wal`/`-shm` entfernen und die Sicherung als
+  `buttoc.db` zurückkopieren. Nach dem Ausrollen prüfen: `/status` und `/bibliothek` laden, `/admin` zeigt je Größe das Bogenraster.
 - Sicherheits-Schnellprüfung 15.12.: `ADMIN_PASSWORD` ist seit 16.12. gesetzt; offen bleibt die Bestätigung,
   dass Traefik `X-Forwarded-For` von außen verwirft (Rate-Limit/Admin-Sperre hängen daran).

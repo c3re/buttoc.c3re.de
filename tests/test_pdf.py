@@ -1,30 +1,14 @@
 import io
+import re
 
 import pytest
 from PIL import Image
 from pypdf import PdfReader
+from reportlab.pdfbase import pdfmetrics
 
-from app.pdf import FORMATS, build_pdf, layout
+from app.pdf import FORMATS, build_pdf, label_lines, printable
 
 MM = 72 / 25.4
-
-
-def test_layout_start_slot():
-    pages = layout([(7, 7)], start_slot=5)
-    assert [len(p) for p in pages] == [2, 5]
-    assert [s for s, _ in pages[0]] == [4, 5]
-    assert [s for s, _ in pages[1]] == [0, 1, 2, 3, 4]
-
-
-def test_layout_mixed():
-    pages = layout([(1, 2), (2, 5)])
-    assert pages == [[(0, 1), (1, 1), (2, 2), (3, 2), (4, 2), (5, 2)], [(0, 2)]]
-
-
-def test_layout_skips_zero_and_rejects_bad_slot():
-    assert layout([(1, 0)]) == []
-    with pytest.raises(ValueError):
-        layout([(1, 1)], start_slot=7)
 
 
 @pytest.fixture
@@ -34,10 +18,10 @@ def pngs(tmp_path):
     return lambda jid: tmp_path / f"{jid}.png"
 
 
-def test_pdf_pages_and_size(pngs):
-    data = build_pdf(layout([(1, 2), (2, 5)]), pngs)
+def test_pdf_page_and_size(pngs):
+    data = build_pdf([1, 1, 2, 2, 2, 2], pngs, {1: "A", 2: "B"})
     r = PdfReader(io.BytesIO(data))
-    assert len(r.pages) == 2
+    assert len(r.pages) == 1
     box = r.pages[0].mediabox
     assert float(box.width) == pytest.approx(595.28, abs=0.01)
     assert float(box.height) == pytest.approx(841.89, abs=0.01)
@@ -58,22 +42,14 @@ def test_formats_match_templates():
     assert f25.print_mm == pytest.approx(72 * 32 / 70) and f25.clip_mm == f25.print_mm
 
 
-def test_layout_twelve_slots():
-    pages = layout([(1, 13)], start_slot=12, slots=12)
-    assert [len(p) for p in pages] == [1, 12]
-    assert pages[0] == [(11, 1)]
-    with pytest.raises(ValueError):
-        layout([(1, 1)], start_slot=13, slots=12)
-
-
 @pytest.mark.parametrize("size,slot", [("59", s) for s in range(6)] + [("25", s) for s in range(12)])
 def test_pdf_image_position(pngs, size, slot, tmp_path):
     fmt = FORMATS[size]
-    data = build_pdf([[(slot, 1)]], pngs, dx_mm=0.5, dy_mm=-1.0, size=size)
+    slots = [2] * len(fmt.slots_mm)
+    slots[slot] = 1  # die 2 steht nicht in names (gelöscht): Plätze bleiben leer
+    data = build_pdf(slots, pngs, {1: "Name"}, dx_mm=0.5, dy_mm=-1.0, size=size)
     content = PdfReader(io.BytesIO(data)).pages[0].get_contents().get_data().decode("latin-1")
     # Bild wird mit "w 0 0 h x y cm" platziert; Ursprung unten links
-    import re
-
     m = re.search(r"([\d.]+) 0 0 ([\d.]+) ([\d.-]+) ([\d.-]+) cm\s*/\S+ Do", content)
     assert m, content
     w, h, x, y = map(float, m.groups())
@@ -92,3 +68,36 @@ def test_pdf_image_position(pngs, size, slot, tmp_path):
     assert max(ys) - min(ys) == pytest.approx(fmt.clip_mm * MM, abs=0.05)
     assert (max(xs) + min(xs)) / 2 == pytest.approx((cx + 0.5) * MM, abs=0.05)
     assert (max(ys) + min(ys)) / 2 == pytest.approx((297 - cy + 1.0) * MM, abs=0.05)
+
+
+@pytest.mark.parametrize("size,cut,free", [("59", 70, 20), ("25", 32, 30)])
+def test_name_below_cut_circle(pngs, size, cut, free):
+    """Der Name steht mittig unter dem Stanzkreis und bleibt vor dem nächsten Kreis bzw. dem Blattrand."""
+    fmt = FORMATS[size]
+    assert fmt.cut_mm == pytest.approx(cut)
+    longest = "W" * 60
+    page = PdfReader(io.BytesIO(build_pdf([1] * len(fmt.slots_mm), pngs, {1: longest}, size=size))).pages[0]
+    found = []
+
+    def visit(text, _cm, tm, _font, font_size):
+        if text.strip():
+            found.append((text.strip(), tm[4] / MM, 297 - tm[5] / MM, font_size))
+
+    page.extract_text(visitor_text=visit)
+    lines = label_lines(longest, fmt)
+    assert "".join(lines) == longest and len(found) == len(lines) * len(fmt.slots_mm)
+    for i, (text, x, baseline, font_size) in enumerate(found):
+        cx, cy = fmt.slots_mm[i // len(lines)]
+        width = pdfmetrics.stringWidth(text, "Hack-Bold", font_size) / MM
+        assert x + width / 2 == pytest.approx(cx, abs=0.1)
+        assert width <= fmt.label_mm and x > 5 and x + width < 205
+        top = baseline - 0.73 * font_size / MM
+        assert top >= cy + cut / 2 + 2.9  # unter dem Kreis, mit Luft für Druckversatz
+        assert baseline + 0.25 * font_size / MM < cy + cut / 2 + free - 2
+
+
+def test_name_text(pngs):
+    assert printable("Jörg_s Büttön", 7) == "Jörg_s Büttön"
+    assert printable("猫 Mona", 7) == "? Mona #7"  # Schrift ohne dieses Zeichen: Auftragsnummer hilft
+    page = PdfReader(io.BytesIO(build_pdf([1, 2], pngs, {1: "Blåhaj", 2: "Žižek"}))).pages[0]
+    assert page.extract_text().split() == ["Blåhaj", "Žižek"]

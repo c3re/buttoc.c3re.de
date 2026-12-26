@@ -1,10 +1,11 @@
 # buttoc.c3re.de – Button Operation Center
 
 Button-Studio für die Buttonmaschinen des c3RE auf dem 40C3 (große 59-mm- und kleine 25-mm-Buttons).
-Besucher:innen scannen am Stand einen QR-Code, wählen am Handy ein Bild, **schieben und zoomen es
-selbst in einen Button-Kreis** und schicken es mit einem **Wunschnamen** ab. Die Crew prüft die Motive
-unter `/admin`, gibt sie frei, legt Größe und Stückzahl fest und lädt einen **A4-Druckbogen als PDF** im Raster
-der jeweiligen Vorlage (siehe [Druckformate](#druckformate)).
+Besucher:innen scannen am Stand einen QR-Code, wählen am Handy ein Bild (oder ein Design aus der öffentlichen
+**Bibliothek**), **schieben und zoomen es selbst in einen Button-Kreis**, wählen Größe und Anzahl und schicken es
+mit einem **eindeutigen Namen** ab. Die Crew prüft die Motive unter `/admin` und wählt sie aus; sobald ein
+Bogen voll ist, gibt es ihn als **A4-PDF** im Raster der jeweiligen Vorlage (siehe [Druckformate](#druckformate)).
+Unter `/status` sehen die Leute mit ihrem Namen, ob ihr Ausdruck bereitliegt.
 Am Stand bekommen die Besucher:innen ihr ausgedrucktes Motiv und **pressen ihren Button selbst** an der
 Maschine – die Crew bereitet vor (prüfen, drucken) und leitet an.
 Jedes Motiv landet zusätzlich als `<Wunschname>.png` (Kreis, außen transparent) in einem Nextcloud-Ordner.
@@ -29,10 +30,14 @@ Palette, Schriften Jersey 10 + Hack, Muster unter `app/static/`; Kopf-Logo ist d
    Knopf „Trotzdem abschicken“) – **abschicken bleibt immer möglich**, der Admin markiert solche Motive.
    Technische Untergrenze ist nur ein Ausschnitt von 64 px (bzw. das ganze Bild, wenn es kleiner ist).
    Hochskalierte oder verwackelte Fotos erkennt das nicht – dafür schaut die Crew drauf.
-4. **Abschicken** → `POST /api/submit {token, name, crop{x,y,size}, rot, bg}`: Der Server schneidet aus der
-   Arbeitskopie in voller Auflösung zu (Ø 72 mm = 70 mm + 1 mm Beschnitt ringsum, 300–600 dpi),
+4. **Größe, Anzahl, Name, Bibliothek:** groß (59 mm) oder klein (25 mm), 1 bis `MAX_COPIES` (12) Stück. Bei klein
+   rechnet die Schärfe-Anzeige mit dem kleineren Druck (dieselben Pixel auf 32 statt 70 mm). Den Namen gibt es
+   nur einmal (siehe [Eindeutige Namen](#eindeutige-namen)). Die Checkbox für die Bibliothek ist freiwillig und
+   nicht vorausgewählt.
+5. **Abschicken** → `POST /api/submit {token, name, crop{x,y,size}, rot, bg, size, copies, public}`: Der Server
+   schneidet aus der Arbeitskopie in voller Auflösung zu (Ø 72 mm = 70 mm + 1 mm Beschnitt ringsum, 300–600 dpi),
    prüft auf Hate-Symbole, speichert den Auftrag und legt das PNG in der Nextcloud ab
-   (Name belegt → `-2`, `-3` …, nie überschreiben).
+   (Dateiname dort belegt → `-2`, `-3` …, nie überschreiben).
 
 Nach dem Abschicken zeigt die Fertig-Seite eine **freiwillige Spendenbox**: Hinweis auf die Spendendose am Stand,
 Bankverbindung des c3RE e.V. mit Kopierknöpfen (IBAN, Verwendungszweck) und einen aufklappbaren **GiroCode**
@@ -42,20 +47,51 @@ erzeugt mit `tools/girocode.py` – kein QR-Dienst. Bankdaten ändern: `tools/gi
 
 Koordinatenvertrag Browser ↔ Server: siehe Kopf von `app/crop.py`.
 
+## Eindeutige Namen
+
+Der Name ist zugleich die ID eines Designs: Er steht unter dem Ausdruck und ist der Schlüssel für `/status`.
+Ein eindeutiger Index auf `jobs.name_key` (`names.name_key`: ohne Groß-/Kleinschreibung und Schreibvarianten) stellt
+sicher, dass es ihn nur einmal gibt, auch bei gleichzeitigen Uploads. Ist er vergeben, antwortet der Server mit 409
+und einem freien Vorschlag; der Zuschnitt bleibt dabei erhalten. Wird ein Auftrag gelöscht, ist sein Name wieder frei.
+
+## Status (`/status`)
+
+`GET /api/status?name=…` nennt den Stand eines Designs, ohne Login und bewusst **ohne Bild** (Namen lassen sich raten):
+
+| Status | Bedeutung |
+|---|---|
+| Wird geprüft (`checking`) | angekommen, die Crew hat es noch nicht ausgewählt |
+| Wartet auf den Druck (`waiting`) | geprüft; zeigt, wie viele Buttons auf dem Bogen noch fehlen |
+| Wird gedruckt (`printing`) | PDF gezogen, liegt aber noch nicht aus |
+| n von m liegen bereit (`partly`) | ein Teil der Stückzahl liegt aus |
+| Gedruckt, liegt bereit (`ready`) | Button kann gepresst werden, **auch außerhalb der Öffnungszeiten** |
+
+„Liegt bereit“ erscheint erst, wenn die Crew den Bogen im Admin mit **„Liegt aus“** bestätigt. Die Seite aktualisiert
+sich alle 30 s. Eigene Namen merkt sich nur der Browser (`localStorage`), nicht der Server.
+
+## Bibliothek (`/bibliothek`)
+
+Auf der Startseite verlinkt. Gezeigt wird ein Design nur, wenn **beides** stimmt: Einwilligung beim Hochladen und von
+der Crew ausgewählt. Die Crew kann es im Admin verbergen, aber keine Einwilligung setzen. Öffentlich sind Name und
+Motivkreis; die Bildecken außerhalb des Kreises werden entfernt. „Nehmen“ öffnet das Design im Editor
+(`POST /api/library/{id}/prepare`), danach geht es weiter wie bei einem Upload, mit eigenem Namen.
+
 ## Admin (`/admin`)
 
-- Liste aller Motive mit Vorschau (Klick = volle Auflösung), Namenssuche, Filter Neu/Ausgewählt.
-- **Auswählen** (früher „Freigeben“), **Größe** (groß 59 / klein 25, Standard groß), **Stückzahl** (Standard 1), **Löschen**
-  (lokal und in der Nextcloud).
-- **Druckbogen:** zwei Knöpfe, **PDF große Buttons** (59 mm) und **PDF kleine Buttons** (25 mm), jeweils mit
-  Übersicht und eigenem „Erster Platz“ (für angebrochene Bögen). Ins PDF kommen alle ausgewählten Motive
-  **dieser Größe** mit Stückzahl > 0, nacheinander auf die Plätze (6 bzw. 12), mehrere Seiten nach Bedarf.
-  Kein Versatz-Feld im Admin; die API (`/api/admin/pdf`) nimmt `dx`/`dy` in mm aber noch an. Der Dateiname nennt das Format
-  (`buttoc-<Zeit>-25mm-13x.pdf`), damit das richtige Papier eingelegt wird.
-  **Keine Linien oder Marken.** Im PDF ist `PrintScaling=None` gesetzt;
-  trotzdem im Druckdialog **100 % / Tatsächliche Größe** wählen. Nach dem PDF werden die gedruckten Buttons
-  gezählt und **alle Motive dieses Formats abgewählt** (Auswahl weg, Stückzahl wieder 1): Für den nächsten
-  Bogen muss jedes Motiv bewusst neu ausgewählt werden. Motive des anderen Formats bleiben ausgewählt.
+- Liste aller Motive mit Vorschau (Klick = volle Auflösung), Namenssuche, Filter Neu / Wartet / Auf Bogen.
+- **Auswählen** heißt: angesehen und in Ordnung. Größe und Stückzahl kommen vom Upload und lassen sich ändern.
+  **Löschen** entfernt lokal und in der Nextcloud.
+- **Druckbogen:** Ausgewählte Motive sammeln sich je Größe von selbst, ältester Auftrag zuerst. Gedruckt werden **nur
+  volle Bögen** (6 × 59 mm bzw. 12 × 25 mm), ein PDF pro Bogen; vorher ist der Knopf gesperrt, der Rest wartet.
+  Fehlen am Ende ein paar Buttons, bei einem Motiv die Stückzahl erhöhen. So wird auch nachgedruckt.
+- **Gezogene Bögen:** Jedes PDF lässt sich beliebig oft neu laden (zählt nicht doppelt). Nach dem Drucken und Auslegen
+  auf **„Liegt aus“** klicken, davon hängt der Status für die Leute ab. Wird ein Motiv gelöscht, bleibt sein
+  Platz bei erneutem Laden leer.
+- Unter jedem Stanzkreis steht der **eindeutige Name**, sonst **keine Linien oder Marken**. Zeichen, die die Schrift
+  Hack nicht kennt (z. B. Chinesisch), werden zu `?`, dahinter steht dann die Auftragsnummer (`#12`) aus dem Admin.
+- Im PDF ist `PrintScaling=None` gesetzt; trotzdem im Druckdialog **100 % / Tatsächliche Größe** wählen. Versatz zum
+  Justieren: `/api/admin/sheets/{id}/pdf?dx=1&dy=-0.5` (mm). Der Dateiname nennt das Format
+  (`buttoc-<Zeit>-25mm-bogen7.pdf`), damit das richtige Papier eingelegt wird.
 - Ohne `ADMIN_PASSWORD` ist der Bereich offen (nur Testbetrieb – **vor dem Congress setzen**). Mit Passwort:
   HTTP Basic Auth (Benutzername = `ADMIN_USER`, wenn gesetzt, sonst egal); nach 40 Fehlversuchen pro IP in 10 min gibt es 429, auch mit
   richtigem Passwort. Ändernde Anfragen verlangen zusätzlich den Header `X-Buttoc-Admin: 1`.
