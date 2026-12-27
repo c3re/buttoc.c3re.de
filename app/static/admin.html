@@ -7,7 +7,7 @@
   <meta name="robots" content="noindex, nofollow">
   <title>Admin · Button Operation Center</title>
   <link rel="icon" href="/static/img/logo.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/static/style.css?v=20261226b">
+  <link rel="stylesheet" href="/static/style.css?v=20261227a">
 </head>
 <body class="admin">
   <main class="wrap wide">
@@ -52,7 +52,8 @@
       <h2 class="box-title"><span>Gezogene Bögen</span> <span class="star" aria-hidden="true">★</span></h2>
       <div class="box-body">
         <p class="hint">Erst wenn ein Bogen gedruckt am Stand liegt, auf <strong>„Liegt aus“</strong> klicken: Dann sehen die Leute
-          auf der Status-Seite, dass sie ihren Button pressen können, auch außerhalb der Öffnungszeiten.</p>
+          auf der Status-Seite, dass sie ihren Button pressen können, auch außerhalb der Öffnungszeiten.
+          PDF gezogen, aber doch nicht gedruckt? <strong>„Verwerfen“</strong>, dann warten die Buttons wieder.</p>
         <ul id="sheets" class="sheets"></ul>
       </div>
     </section>
@@ -90,9 +91,10 @@
           <button class="plus" type="button" aria-label="mehr">+</button>
         </div>
         <button class="btn btn-small btn-quiet delete" type="button">Löschen</button>
+        <p class="copies-hint" role="status" hidden></p>
       </div>
     </article>
   </template>
-  <script src="/static/admin.js?v=20261226b" defer></script>
+  <script src="/static/admin.js?v=20261227a" defer></script>
 </body>
 </html>

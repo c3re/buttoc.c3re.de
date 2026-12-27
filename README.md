@@ -88,7 +88,9 @@ Motivkreis; die Bildecken außerhalb des Kreises werden entfernt. „Nehmen“ �
   (`POST /api/admin/sheets {size, partial: true}`); die freien Plätze bleiben leer.
 - **Gezogene Bögen:** Jedes PDF lässt sich beliebig oft neu laden (zählt nicht doppelt). Nach dem Drucken und Auslegen
   auf **„Liegt aus“** klicken, davon hängt der Status für die Leute ab. Wird ein Motiv gelöscht, bleibt sein
-  Platz bei erneutem Laden leer.
+  Platz bei erneutem Laden leer. Die Stückzahl geht nie unter das, was schon auf Bögen ist. PDF gezogen, aber nicht
+  gedruckt: **„Verwerfen“** (`DELETE /api/admin/sheets/{id}`, nur solange der Bogen nicht ausliegt), dann warten die
+  Buttons wieder und die Stückzahl lässt sich senken.
 - Unter jedem Stanzkreis steht der **eindeutige Name**, sonst **keine Linien oder Marken**. Zeichen, die die Schrift
   Hack nicht kennt (z. B. Chinesisch), werden zu `?`, dahinter steht dann die Auftragsnummer (`#12`) aus dem Admin.
 - Im PDF ist `PrintScaling=None` gesetzt; trotzdem im Druckdialog **100 % / Tatsächliche Größe** wählen. Versatz zum

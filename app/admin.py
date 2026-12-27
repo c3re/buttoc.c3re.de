@@ -169,6 +169,19 @@ async def patch_sheet(sid: int, request: Request):
     return {"ok": True, "sheet": asdict(sheet)}
 
 
+@app.delete("/api/admin/sheets/{sid}", dependencies=admin_only)
+def discard_sheet(sid: int):
+    """Gezogener, aber nicht gedruckter Bogen: verwerfen, seine Buttons warten wieder."""
+    try:
+        sheet = get_store().discard_sheet(sid)
+    except ValueError:
+        return error(409, "Der Bogen liegt schon aus. Erst „Liegt aus“ zurücknehmen.")
+    if sheet is None:
+        return error(404, "Unbekannt")
+    log.info("Bogen %d verworfen: %s mm, Aufträge %s", sheet.id, sheet.size, sheet.slots)
+    return {"ok": True}
+
+
 @app.get("/api/admin/sheets/{sid}/pdf", dependencies=admin_only)
 def sheet_pdf(sid: int, dx: float = Query(0.0, ge=-10, le=10), dy: float = Query(0.0, ge=-10, le=10)):
     store = get_store()

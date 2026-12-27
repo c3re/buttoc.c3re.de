@@ -10,6 +10,8 @@
   };
   const SHEETS_SHOWN = 10; // ausgelegte Bögen, die in der Liste bleiben
   let filter = "all", jobs = [], queues = {}, sheets = [], editing = false, busy = false;
+  const pending = new Map(); // Auftrag → geänderte, noch nicht gespeicherte Stückzahl
+  let copiesTimer = 0, saving = null, hintId = 0; // hintId: Auftrag, bei dem „weniger“ nicht ging
 
   /* new = noch ansehen, waiting = ausgewählt und nicht (ganz) auf einem Bogen, done = alles auf Bögen */
   const stateOf = (j) => (j.status === "new" ? "new" : j.open ? "waiting" : "done");
@@ -29,6 +31,7 @@
     try {
       const j = await api("GET", "/api/admin/jobs");
       ({ jobs, queues, sheets } = j);
+      jobs.forEach((x) => { if (pending.has(x.id)) x.copies = pending.get(x.id); }); // noch nicht gespeicherte Klicks behalten
       $("open-warning").hidden = j.protected;
       $("detect-info").textContent = j.detect
         ? `Symbol-Prüfung aktiv (${j.classes.length} Klassen, lokal). Treffer sind nur Hinweise – bitte selbst ansehen.`
@@ -94,6 +97,29 @@
     }));
   }
 
+  /* PDF gezogen, aber nicht gedruckt: Bogen zurücknehmen. Zweiter Klick bestätigt, ein Doppelklick nicht. */
+  function discardButton(s) {
+    const b = Object.assign(document.createElement("button"), { type: "button", textContent: "Verwerfen", className: "btn btn-small btn-quiet discard" });
+    let at = 0;
+    b.addEventListener("click", async () => {
+      if (!at) {
+        at = Date.now();
+        b.textContent = "Nicht gedruckt? Verwerfen";
+        b.classList.add("armed");
+        setTimeout(() => { at = 0; b.textContent = "Verwerfen"; b.classList.remove("armed"); }, 5000);
+        return;
+      }
+      if (Date.now() - at < 600) return;
+      b.disabled = true;
+      try {
+        await api("DELETE", `/api/admin/sheets/${s.id}`);
+        status($("pdf-status"), `Bogen ${s.id} verworfen, seine Buttons warten wieder. Das alte PDF nicht mehr drucken.`);
+      } catch (e) { status($("pdf-status"), "Verwerfen fehlgeschlagen: " + e.message, true); }
+      load();
+    });
+    return b;
+  }
+
   function renderSheets() {
     $("sheets-box").hidden = !sheets.length;
     const byId = new Map(jobs.map((j) => [j.id, j]));
@@ -121,6 +147,7 @@
         load();
       });
       li.append(text, pdf, ready);
+      if (!s.ready) li.append(discardButton(s));
       return li;
     }));
   }
@@ -148,7 +175,6 @@
       thumb.src = `/api/admin/jobs/${j.id}/thumb`;
       thumb.addEventListener("click", () => window.open(`/api/admin/jobs/${j.id}/png`, "_blank", "noopener"));
       el.querySelector(".job-name").textContent = j.name;
-      el.querySelector(".job-meta").textContent = `#${j.id} · ${fmtTime(j.created)} · auf Bögen: ${j.printed} von ${j.copies}`;
       const b = el.querySelector(".badges");
       for (const f of j.flags) b.appendChild(badge(`⚠ ${LABELS[f.label] || f.label} ${Math.round(f.score * 100)} %`, "danger"));
       const dpi = Math.round(j.print_dpi); // wie im Editor: erst runden, dann einstufen
@@ -170,12 +196,21 @@
         sb.addEventListener("click", () => { if (sb.dataset.size !== j.size) patch(j, { size: sb.dataset.size }); });
       });
       const copies = el.querySelector(".copies");
-      copies.value = j.copies;
       copies.min = minCopies(j);
-      el.querySelector(".minus").addEventListener("click", () => patch(j, { copies: Math.max(minCopies(j), j.copies - 1) }));
-      el.querySelector(".plus").addEventListener("click", () => patch(j, { copies: Math.min(999, j.copies + 1) }));
+      const showCopies = () => {
+        copies.value = j.copies;
+        el.querySelector(".job-meta").textContent = `#${j.id} · ${fmtTime(j.created)} · auf Bögen: ${j.printed} von ${j.copies}`;
+        const hint = el.querySelector(".copies-hint");
+        hint.hidden = hintId !== j.id || j.copies > minCopies(j);
+        hint.textContent = `Weniger als ${j.printed} geht nicht: So viele sind schon auf gezogenen Bögen. `
+          + "Nicht gedruckt? Dann oben den Bogen verwerfen.";
+      };
+      showCopies();
+      const change = (n) => { setCopies(j, n); showCopies(); };
+      el.querySelector(".minus").addEventListener("click", () => change(j.copies - 1));
+      el.querySelector(".plus").addEventListener("click", () => change(j.copies + 1));
       copies.addEventListener("focus", () => { editing = true; });
-      copies.addEventListener("change", () => { editing = false; patch(j, { copies: Math.max(minCopies(j), Math.min(999, parseInt(copies.value, 10) || 0)) }); });
+      copies.addEventListener("change", () => { editing = false; change(parseInt(copies.value, 10) || 0); });
       copies.addEventListener("blur", () => { editing = false; });
       const del = el.querySelector(".delete");
       let armed = 0;
@@ -197,6 +232,35 @@
     }
   }
 
+  /* Stückzahl: sofort anzeigen, nach kurzer Pause speichern. So zählt beim schnellen Klicken jeder Klick. */
+  function setCopies(j, n) {
+    const min = minCopies(j), want = Math.max(min, Math.min(999, n));
+    hintId = n < min && j.printed > 0 ? j.id : 0;
+    if (want === j.copies) return;
+    j.copies = want;
+    pending.set(j.id, want);
+    clearTimeout(copiesTimer);
+    copiesTimer = setTimeout(saveCopies, 400);
+  }
+  function saveCopies() {
+    clearTimeout(copiesTimer);
+    if (!saving && pending.size) saving = sendCopies().finally(() => { saving = null; });
+    return saving; // Promise: true, wenn alles gespeichert ist
+  }
+  async function sendCopies() {
+    let failed = "";
+    while (pending.size) { // nacheinander, damit der letzte Stand gewinnt
+      const [id, copies] = pending.entries().next().value;
+      try {
+        await api("PATCH", `/api/admin/jobs/${id}`, { copies });
+      } catch (e) { failed = e.message; }
+      if (pending.get(id) === copies) pending.delete(id);
+    }
+    await load(); // auch die Bögen ändern sich
+    if (failed) status($("list-status"), "Stückzahl ändern fehlgeschlagen: " + failed, true);
+    return !failed;
+  }
+
   async function patch(j, body) {
     try {
       await api("PATCH", `/api/admin/jobs/${j.id}`, body);
@@ -212,6 +276,7 @@
     busy = true;
     document.querySelectorAll(".make-pdf").forEach((b) => { b.disabled = true; });
     try {
+      if (await saveCopies() === false) throw new Error("Stückzahl konnte nicht gespeichert werden");
       const { sheet } = await api("POST", "/api/admin/sheets", { size, partial });
       const a = Object.assign(document.createElement("a"), { href: `/api/admin/sheets/${sheet.id}/pdf`, download: "" });
       document.body.appendChild(a);

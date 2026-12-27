@@ -252,6 +252,8 @@ input[type="range"] { width: 100%; height: 36px; accent-color: var(--green); bac
 .sheets div { flex: 1 1 240px; min-width: 0; overflow-wrap: anywhere; font-size: 13px; }
 .sheets strong { display: block; font-size: 14px; }
 .sheets .btn { width: auto; font-size: 20px; }
+.sheets .discard.armed, .sheets .discard.armed:hover { background: var(--pink); border-color: var(--pink); color: var(--dark); }
+.copies-hint { flex: 1 1 100%; margin: 0; font-size: 13px; color: #fab93e; }
 .print-size .make-pdf { margin-top: auto; font-size: 26px; }
 select, input[type="number"] {
   width: 100%; font: 400 17px/1.3 var(--body); color: var(--light); background: var(--dark);

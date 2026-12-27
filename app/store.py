@@ -328,6 +328,20 @@ class Store:
             self._db.execute("UPDATE sheets SET ready = ? WHERE id = ?", (time.time() if ready else None, int(sid)))
         return self.get_sheet(sid)
 
+    def discard_sheet(self, sid: int) -> Sheet | None:
+        """Macht take_sheet rückgängig (PDF gezogen, aber nicht gedruckt): Die Buttons warten wieder.
+        ValueError, wenn der Bogen schon ausliegt."""
+        with self._tx():
+            sheet = self.get_sheet(sid)
+            if sheet is None:
+                return None
+            if sheet.ready:
+                raise ValueError("ready")
+            for jid in sheet.slots:
+                self._db.execute("UPDATE jobs SET printed = MAX(0, printed - 1) WHERE id = ?", (jid,))
+            self._db.execute("DELETE FROM sheets WHERE id = ?", (sheet.id,))
+        return sheet
+
     def in_print(self, jid: int) -> int:
         """Buttons auf Bögen, deren PDF gezogen, die aber noch nicht als ausgelegt bestätigt sind."""
         with self._lock:

@@ -423,6 +423,25 @@ def test_partial_sheet_only_on_request(client):
     assert [len(partial().json()["sheet"]["slots"]) for _ in range(2)] == [6, 2]
 
 
+def test_discard_sheet(client):
+    a = make_job(client, "A", size="25", copies=10, approve=True)
+    b = make_job(client, "B", size="25", copies=2, approve=True)
+    sid = take(client, "25").json()["sheet"]["id"]
+    patch(client, a, 400, copies=3)  # alle zehn auf dem Bogen: weniger geht nicht
+    url = f"/api/admin/sheets/{sid}"
+    assert client.delete(url).status_code == 403  # nur mit Admin-Header
+    client.patch(url, json={"ready": True}, headers=ADMIN)
+    assert client.delete(url, headers=ADMIN).status_code == 409  # liegt aus: nicht einfach verwerfen
+    client.patch(url, json={"ready": False}, headers=ADMIN)
+    client.delete(f"/api/admin/jobs/{b.id}", headers=ADMIN)  # gelöschte Motive stören nicht
+    assert client.delete(url, headers=ADMIN).status_code == 200
+    assert client.delete(url, headers=ADMIN).status_code == 404  # zählt nicht doppelt zurück
+    assert client.get(f"{url}/pdf").status_code == 404
+    assert main.app.state.store.queue("25") == [a.id] * 10 and state(client, "A")["state"] == "waiting"
+    patch(client, a, copies=3)
+    assert main.app.state.store.queue("25") == [a.id] * 3
+
+
 def test_sheet_pdf_repeatable_with_names(client):
     a = make_job(client, "Katze", copies=5, approve=True)
     make_job(client, "Mona Lisa", approve=True)
