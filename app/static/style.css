@@ -36,6 +36,14 @@ h1 {
 .tag { margin: 10px 0 0; font: 400 20px/1 var(--head); letter-spacing: .05em; color: var(--light); }
 .intro { margin: 0 0 26px; }
 
+/* Ankündigung ganz oben */
+.announce { background: var(--pink); color: var(--dark); padding: 14px 16px 12px; margin: 0 0 26px; text-align: center; }
+.announce p { margin: 0; }
+.announce-title { font: 400 clamp(26px, 7.5vw, 36px)/1 var(--head); letter-spacing: .03em; }
+.announce-date { font: 400 clamp(32px, 9vw, 46px)/1 var(--head); letter-spacing: .02em; }
+.announce-date strong { display: block; font-weight: 400; font-size: 1.7em; line-height: .95; }
+.announce .announce-en { margin-top: 6px; font-size: 13px; font-weight: 700; }
+
 /* Infobox 0 */
 .box { border: 2px solid var(--green); margin: 0 0 22px; background: var(--dark); }
 .box-title {

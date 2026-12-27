@@ -10,6 +10,8 @@
 (() => {
   "use strict";
   const $ = (id) => document.getElementById(id);
+  const announce = $("announce"); // abgelaufene Ankündigung ausblenden
+  if (announce && Date.now() >= Date.parse(announce.dataset.until)) announce.hidden = true;
   const BLEED = 72, CUT = 70, VISIBLE = 55, MIN_ALPHA_FILL = 0.25, MAX_UPLOAD = 30 * 1024 * 1024;
   const STAGE_FILL = 0.86; // Anteil der Bühne, den der Ø-72-Kreis einnimmt
   const SWATCHES = ["#ffffff", "#031202", "#dfeed5", "#75b54b", "#13aea3", "#999fcd", "#b78fbf", "#eb5d9d",
