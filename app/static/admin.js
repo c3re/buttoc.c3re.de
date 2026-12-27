@@ -11,11 +11,18 @@
   const SHEETS_SHOWN = 10; // ausgelegte Bögen, die in der Liste bleiben
   let filter = "all", jobs = [], queues = {}, sheets = [], editing = false, busy = false;
   const pending = new Map(); // Auftrag → geänderte, noch nicht gespeicherte Stückzahl
-  let copiesTimer = 0, saving = null, hintId = 0; // hintId: Auftrag, bei dem „weniger“ nicht ging
+  const drafts = new Map(); // Auftrag, von dem nichts wartet → Stückzahl für den nächsten Druck, gilt erst mit „Auswählen“
+  const PREVIEW_SHEETS = 4; // so viele anstehende Bögen je Größe zeigt die Vorschau
+  let copiesTimer = 0, saving = null, loads = 0, stale = false; // stale: Liste muss nach dem Tippen neu gezeichnet werden
 
   /* new = noch ansehen, waiting = ausgewählt und nicht (ganz) auf einem Bogen, done = alles auf Bögen */
   const stateOf = (j) => (j.status === "new" ? "new" : j.open ? "waiting" : "done");
-  const minCopies = (j) => Math.max(1, j.printed); // unter das Gedruckte geht der Server nicht
+  /* Die Crew sieht und ändert, was als Nächstes gedruckt wird; `copies` am Server ist die Gesamtzahl inkl. Gedrucktem.
+     Ist alles auf Bögen, gilt ein Motiv hier als nicht mehr ausgewählt. Der Status bleibt „approved“, sonst fiele es
+     aus der Bibliothek und /status meldete wieder „wird geprüft“. */
+  const waiting = (j) => Math.max(0, j.copies - j.printed);
+  const isSelected = (j) => j.status === "approved" && waiting(j) > 0;
+  const amount = (j) => waiting(j) || drafts.get(j.id) || 1;
 
   function status(el, msg, err) { el.textContent = msg || ""; el.classList.toggle("err", !!err); }
 
@@ -28,9 +35,13 @@
   }
 
   async function load() {
+    const nr = ++loads;
     try {
       const j = await api("GET", "/api/admin/jobs");
-      ({ jobs, queues, sheets } = j);
+      if (nr !== loads) return; // überholt: eine neuere Abfrage läuft schon
+      const known = new Map(jobs.map((x) => [x.id, x]));
+      ({ queues, sheets } = j);
+      jobs = j.jobs.map((x) => Object.assign(known.get(x.id) || {}, x)); // dieselben Objekte: stehende Karten bleiben aktuell
       jobs.forEach((x) => { if (pending.has(x.id)) x.copies = pending.get(x.id); }); // noch nicht gespeicherte Klicks behalten
       $("open-warning").hidden = j.protected;
       $("detect-info").textContent = j.detect
@@ -76,7 +87,7 @@
     b.classList.add("armed");
   }
 
-  /* Nächster Bogen als Raster: belegte Plätze mit Motiv, freie leer. */
+  /* Alle anstehenden Bögen als Raster: belegte Plätze mit Motiv, freie leer. */
   function renderQueue(size) {
     const { slots, jobs: q } = queues[size];
     const full = Math.floor(q.length / slots), rest = q.length % slots;
@@ -90,11 +101,19 @@
     partial.hidden = !rest || full > 0; // erst die vollen Bögen
     if (armed.size === size && armed.count !== rest) disarm(); // Bestätigt wird, was man gerade gesehen hat
     if (armed.size !== size) partial.textContent = `Trotzdem drucken (${rest} von ${slots})`;
-    $("slots-" + size).replaceChildren(...Array.from({ length: slots }, (_, i) => {
-      const li = document.createElement("li");
-      if (q[i]) li.append(Object.assign(new Image(), { src: `/api/admin/jobs/${q[i]}/thumb`, alt: "" }));
-      return li;
+    const total = Math.max(1, Math.ceil(q.length / slots)), more = total - PREVIEW_SHEETS;
+    $("slots-" + size).replaceChildren(...Array.from({ length: Math.min(total, PREVIEW_SHEETS) }, (_, n) => {
+      const box = document.createElement("div"), ol = Object.assign(document.createElement("ol"), { className: `slots slots-${size}` });
+      ol.append(...Array.from({ length: slots }, (_, i) => {
+        const li = document.createElement("li"), id = q[n * slots + i];
+        if (id) li.append(Object.assign(new Image(), { src: `/api/admin/jobs/${id}/thumb`, alt: "" }));
+        return li;
+      }));
+      if (total > 1) box.append(Object.assign(document.createElement("p"), { textContent: `Bogen ${n + 1} von ${total}` }));
+      box.append(ol);
+      return box;
     }));
+    if (more > 0) $("slots-" + size).append(Object.assign(document.createElement("p"), { textContent: `+ ${more} ${more === 1 ? "weiterer Bogen" : "weitere Bögen"}` }));
   }
 
   /* PDF gezogen, aber nicht gedruckt: Bogen zurücknehmen. Zweiter Klick bestätigt, ein Doppelklick nicht. */
@@ -161,6 +180,8 @@
     for (const size of Object.keys(queues)) renderQueue(size);
     renderSheets();
 
+    stale = editing;
+    if (editing) return; // sonst verschwände das Feld, in das gerade jemand tippt
     const list = $("jobs");
     list.textContent = "";
     const tpl = $("job-tpl");
@@ -169,7 +190,7 @@
     if (!shown.length) list.appendChild(Object.assign(document.createElement("p"), { className: "hint", textContent: "Keine Motive." }));
     for (const j of shown) {
       const el = tpl.content.firstElementChild.cloneNode(true);
-      el.classList.toggle("approved", j.status === "approved");
+      el.classList.toggle("approved", isSelected(j));
       el.classList.toggle("flagged", j.flags.length > 0);
       const thumb = el.querySelector(".thumb");
       thumb.src = `/api/admin/jobs/${j.id}/thumb`;
@@ -188,30 +209,31 @@
       lib.setAttribute("aria-pressed", String(!j.hidden));
       lib.addEventListener("click", () => patch(j, { hidden: !j.hidden }));
       const approve = el.querySelector(".approve");
-      approve.textContent = j.status === "approved" ? "✓ Ausgewählt" : "Auswählen";
-      approve.classList.toggle("btn-quiet", j.status !== "approved");
-      approve.addEventListener("click", () => patch(j, { status: j.status === "approved" ? "new" : "approved" }));
+      approve.textContent = isSelected(j) ? "✓ Ausgewählt" : j.printed ? "Nochmal auswählen" : "Auswählen";
+      approve.classList.toggle("btn-quiet", !isSelected(j));
+      approve.addEventListener("click", () => {
+        if (!isSelected(j)) return patch(j, { status: "approved", copies: j.printed + amount(j) });
+        return patch(j, j.printed ? { copies: j.printed } : { status: "new" }); // schon Gedrucktes bleibt freigegeben
+      });
       el.querySelectorAll(".size-toggle button").forEach((sb) => {
         sb.setAttribute("aria-pressed", String(sb.dataset.size === j.size));
         sb.addEventListener("click", () => { if (sb.dataset.size !== j.size) patch(j, { size: sb.dataset.size }); });
       });
       const copies = el.querySelector(".copies");
-      copies.min = minCopies(j);
       const showCopies = () => {
-        copies.value = j.copies;
+        copies.value = amount(j);
         el.querySelector(".job-meta").textContent = `#${j.id} · ${fmtTime(j.created)} · auf Bögen: ${j.printed} von ${j.copies}`;
-        const hint = el.querySelector(".copies-hint");
-        hint.hidden = hintId !== j.id || j.copies > minCopies(j);
-        hint.textContent = `Weniger als ${j.printed} geht nicht: So viele sind schon auf gezogenen Bögen. `
-          + "Nicht gedruckt? Dann oben den Bogen verwerfen.";
       };
       showCopies();
-      const change = (n) => { setCopies(j, n); showCopies(); };
-      el.querySelector(".minus").addEventListener("click", () => change(j.copies - 1));
-      el.querySelector(".plus").addEventListener("click", () => change(j.copies + 1));
-      copies.addEventListener("focus", () => { editing = true; });
+      const change = (n) => { setAmount(j, n); showCopies(); };
+      el.querySelector(".minus").addEventListener("click", () => change(amount(j) - 1));
+      el.querySelector(".plus").addEventListener("click", () => change(amount(j) + 1));
+      for (const ev of ["focus", "input"]) copies.addEventListener(ev, () => { editing = true; });
       copies.addEventListener("change", () => { editing = false; change(parseInt(copies.value, 10) || 0); });
-      copies.addEventListener("blur", () => { editing = false; });
+      copies.addEventListener("blur", () => {
+        editing = false;
+        if (stale) setTimeout(render, 400); // nicht sofort: der Klick, der das Feld verlässt, soll noch ankommen
+      });
       const del = el.querySelector(".delete");
       let armed = 0;
       del.addEventListener("click", async () => {
@@ -233,12 +255,12 @@
   }
 
   /* Stückzahl: sofort anzeigen, nach kurzer Pause speichern. So zählt beim schnellen Klicken jeder Klick. */
-  function setCopies(j, n) {
-    const min = minCopies(j), want = Math.max(min, Math.min(999, n));
-    hintId = n < min && j.printed > 0 ? j.id : 0;
-    if (want === j.copies) return;
-    j.copies = want;
-    pending.set(j.id, want);
+  function setAmount(j, n) {
+    const want = Math.max(1, Math.min(999 - j.printed, n));
+    if (!waiting(j)) { drafts.set(j.id, want); return; } // alles gedruckt: erst „Auswählen“ bestellt nach
+    if (want === waiting(j)) return;
+    j.copies = j.printed + want;
+    pending.set(j.id, j.copies);
     clearTimeout(copiesTimer);
     copiesTimer = setTimeout(saveCopies, 400);
   }
@@ -263,7 +285,9 @@
 
   async function patch(j, body) {
     try {
+      if (await saveCopies() === false) return; // Meldung steht schon da
       await api("PATCH", `/api/admin/jobs/${j.id}`, body);
+      if ("copies" in body) drafts.delete(j.id);
     } catch (e) { status($("list-status"), "Ändern fehlgeschlagen: " + e.message, true); return; }
     load(); // auch die Bögen ändern sich
   }
