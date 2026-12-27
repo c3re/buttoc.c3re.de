@@ -83,14 +83,16 @@ Motivkreis; die Bildecken außerhalb des Kreises werden entfernt. „Nehmen“ �
   **Löschen** entfernt lokal und in der Nextcloud.
 - **Druckbogen:** Ausgewählte Motive sammeln sich je Größe von selbst, ältester Auftrag zuerst. Gedruckt werden
   **volle Bögen** (6 × 59 mm bzw. 12 × 25 mm), ein PDF pro Bogen; vorher ist der Knopf gesperrt, der Rest wartet.
-  Fehlen am Ende ein paar Buttons, bei einem Motiv die Stückzahl erhöhen. So wird auch nachgedruckt.
+  Die Vorschau zeigt alle anstehenden Bögen (höchstens vier je Größe). Fehlen am Ende ein paar Buttons, bei einem
+  Motiv die Stückzahl erhöhen. Die Stückzahl im Admin ist immer die für den **nächsten Druck**: Ist alles auf Bögen,
+  gilt ein Motiv dort als nicht mehr ausgewählt; nachgedruckt wird mit Stückzahl + „Nochmal auswählen“ (am Server
+  steigt `copies`). `status` bleibt dabei `approved`, damit Bibliothek und `/status` stimmen.
   Ein **nicht voller Bogen** geht über „Trotzdem drucken“ und eine zweite Bestätigung
   (`POST /api/admin/sheets {size, partial: true}`); die freien Plätze bleiben leer.
 - **Gezogene Bögen:** Jedes PDF lässt sich beliebig oft neu laden (zählt nicht doppelt). Nach dem Drucken und Auslegen
   auf **„Liegt aus“** klicken, davon hängt der Status für die Leute ab. Wird ein Motiv gelöscht, bleibt sein
-  Platz bei erneutem Laden leer. Die Stückzahl geht nie unter das, was schon auf Bögen ist. PDF gezogen, aber nicht
-  gedruckt: **„Verwerfen“** (`DELETE /api/admin/sheets/{id}`, nur solange der Bogen nicht ausliegt), dann warten die
-  Buttons wieder und die Stückzahl lässt sich senken.
+  Platz bei erneutem Laden leer. PDF gezogen, aber nicht gedruckt: **„Verwerfen“**
+  (`DELETE /api/admin/sheets/{id}`, nur solange der Bogen nicht ausliegt), dann warten die Buttons wieder.
 - Unter jedem Stanzkreis steht der **eindeutige Name**, sonst **keine Linien oder Marken**. Zeichen, die die Schrift
   Hack nicht kennt (z. B. Chinesisch), werden zu `?`, dahinter steht dann die Auftragsnummer (`#12`) aus dem Admin.
 - Im PDF ist `PrintScaling=None` gesetzt; trotzdem im Druckdialog **100 % / Tatsächliche Größe** wählen. Versatz zum
