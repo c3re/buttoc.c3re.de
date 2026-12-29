@@ -12,7 +12,7 @@
   const $ = (id) => document.getElementById(id);
   const announce = $("announce"); // abgelaufene Ankündigung ausblenden
   if (announce && Date.now() >= Date.parse(announce.dataset.until)) announce.hidden = true;
-  const BLEED = 72, CUT = 70, VISIBLE = 55, MIN_ALPHA_FILL = 0.25, MAX_UPLOAD = 30 * 1024 * 1024;
+  const BLEED = 72, CUT = 70, VISIBLE = 55, MIN_FILL = 0.25, MAX_UPLOAD = 30 * 1024 * 1024;
   const STAGE_FILL = 0.86; // Anteil der Bühne, den der Ø-72-Kreis einnimmt
   const SWATCHES = ["#ffffff", "#031202", "#dfeed5", "#75b54b", "#13aea3", "#999fcd", "#b78fbf", "#eb5d9d",
     "#eb6f83", "#f28931", "#fab93e", "#3b5831"];
@@ -39,7 +39,7 @@
   const dpiFor = (sizePx) => sizePx / (BLEED / 25.4) / (size === "25" ? SMALL : 1);
   function scaleLimits() {
     const cover = D() / Math.min(rotW(), rotH());
-    const min = work.alpha ? D() * MIN_ALPHA_FILL / Math.max(rotW(), rotH()) : cover;
+    const min = D() * MIN_FILL / Math.max(rotW(), rotH());
     // Hineinzoomen bis 12-fach, aber der Ausschnitt bleibt ≥ min_crop_px (Server prüft dasselbe).
     // Niedrige Auflösung sperrt nicht mehr, sie wird nur deutlich angezeigt.
     const max = Math.max(cover, Math.min(cover * 12, D() / (work.min_crop_px || 64)));
@@ -51,9 +51,13 @@
     st.s = Math.min(Math.max(st.s, lim.min), lim.max);
   }
 
+  // Füllt das Bild den Kreis? Sonst (oder bei Transparenz) scheint die Hintergrundfarbe durch.
+  const filled = () => st.s >= scaleLimits().cover * 0.999;
+  const showsBg = () => work.alpha || !filled();
+
   function clampPan() {
     const iw = rotW() * st.s, ih = rotH() * st.s, d = D(), c = S / 2;
-    if (work.alpha) { // Kreismitte muss auf dem Bild liegen, Rest füllt die Hintergrundfarbe
+    if (showsBg()) { // Kreismitte muss auf dem Bild liegen, Rest füllt die Hintergrundfarbe
       st.ox = Math.min(Math.max(st.ox, c - iw), c);
       st.oy = Math.min(Math.max(st.oy, c - ih), c);
     } else { // Kreis muss ganz im Bild liegen: bis zum äußeren Rand gefüllt
@@ -110,7 +114,7 @@
 
   function draw() {
     const c = S / 2, r72 = D() / 2, r70 = r72 * CUT / BLEED, r55 = r72 * VISIBLE / BLEED;
-    ctx.fillStyle = work.alpha ? st.bg : "#0b2208";
+    ctx.fillStyle = showsBg() ? st.bg : "#0b2208";
     ctx.fillRect(0, 0, S, S);
     drawImage(ctx);
     ctx.beginPath(); // außerhalb des Druckkreises abdunkeln
@@ -137,10 +141,11 @@
     clampScale();
     clampPan();
     draw();
+    $("bg-row").hidden = !showsBg();
     const lim = scaleLimits();
     zoom.disabled = lim.max <= lim.min * 1.001;
     zoom.value = zoom.disabled ? 0 : Math.round(1000 * Math.log(st.s / lim.min) / Math.log(lim.max / lim.min));
-    showQuality(Math.round(dpiFor(crop().size)), st.s > lim.min * 1.02);
+    showQuality(Math.round(dpiFor(crop().size)), st.s > lim.cover * 1.02);
     submitBtn.disabled = busy;
   }
 
@@ -241,7 +246,9 @@
 
   zoom.addEventListener("input", () => {
     const lim = scaleLimits();
-    zoomAt(S / 2, S / 2, lim.min * Math.pow(lim.max / lim.min, zoom.value / 1000) / st.s);
+    let s = lim.min * Math.pow(lim.max / lim.min, zoom.value / 1000);
+    if (Math.abs(s / lim.cover - 1) < 0.03) s = lim.cover; // bei „füllt den Kreis“ einrasten, sonst bleibt ein dünner Rand
+    zoomAt(S / 2, S / 2, s / st.s);
   });
 
   $("rotate").addEventListener("click", () => {
@@ -254,7 +261,7 @@
   });
   $("fit").addEventListener("click", fill);
 
-  // ---------- Hintergrundfarben (nur bei transparenten Bildern) ----------
+  // ---------- Hintergrundfarben (bei transparenten oder verkleinerten Bildern) ----------
   const swatches = $("swatches");
   for (const col of SWATCHES) {
     const b = document.createElement("button");
@@ -334,7 +341,6 @@
       status(pickStatus, "");
       $("step-pick").hidden = true;
       $("step-place").hidden = false;
-      $("bg-row").hidden = !work.alpha;
       $("public-row").hidden = work.library; // steht schon in der Bibliothek
       copiesInput.max = work.max_copies;
       setCopies(copiesInput.value);
@@ -480,7 +486,7 @@
     x.beginPath();
     x.arc(n / 2, n / 2, n / 2, 0, Math.PI * 2);
     x.clip();
-    x.fillStyle = work.alpha ? st.bg : "#0b2208";
+    x.fillStyle = showsBg() ? st.bg : "#0b2208";
     x.fillRect(0, 0, n, n);
     x.translate(n / 2, n / 2);
     x.scale(k, k);

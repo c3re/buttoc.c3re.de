@@ -22,9 +22,9 @@ Palette, Schriften Jersey 10 + Hack, Muster unter `app/static/`; Kopf-Logo ist d
    Verweise; zu aufwendige SVGs werden mit der Bitte um ein PNG abgelehnt.
 2. **Platzieren** (Canvas, `app/static/app.js`): Ziehen, Pinch mit zwei Fingern, Mausrad, Regler,
    90°-Drehung. Gezeigt werden der Rand **Ø 70 mm** (Perforation, wird umgeklappt) und die sichtbare
-   Vorderseite **Ø 55 mm**. Das Bild **muss den äußeren Rand ganz füllen** (Zoom/Verschieben sind darauf
-   begrenzt, der Server prüft es nochmal). Transparente Bilder dürfen kleiner sein, der Rest wird mit
-   einer wählbaren Hintergrundfarbe gefüllt.
+   Vorderseite **Ø 55 mm**. Das Bild startet randfüllend und lässt sich vergrößern oder
+   verkleinern (bis auf ein Viertel, der Server prüft es nochmal). Was dann frei bleibt, wird wie bei
+   transparenten Bildern mit einer wählbaren Hintergrundfarbe gefüllt.
 3. **Schärfe:** effektive Auflösung über den Druckkreis, groß unter dem Kreis angezeigt (Zahl + Balken).
    Ab 300 dpi „scharf“, 200–299 dpi „geht noch“, unter 200 dpi deutliche Warnung („niedrige Auflösung“,
    Knopf „Trotzdem abschicken“) – **abschicken bleibt immer möglich**, der Admin markiert solche Motive.

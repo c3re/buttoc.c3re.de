@@ -31,7 +31,7 @@ def test_validate_ok_returns_dpi():
     assert C.validate(1200, 800, C.Crop(0, 0, 800), False) == pytest.approx(282.2, abs=0.5)
 
 
-@pytest.mark.parametrize("crop", [C.Crop(-20, 0, 700), C.Crop(0, 0, 900), C.Crop(500, 100, 750)])
+@pytest.mark.parametrize("crop", [C.Crop(-20, 0, 700), C.Crop(500, 100, 750)])
 def test_validate_outside(crop):
     with pytest.raises(C.CropError, match="äußeren Rand"):
         C.validate(1200, 800, crop, False)
@@ -70,6 +70,23 @@ def test_crop_rotated_bounds():
     C.validate(1200, 800, C.Crop(0, 400, 800, 90), False)
     with pytest.raises(C.CropError):
         C.validate(1200, 800, C.Crop(300, 0, 800, 90), False)
+
+
+def test_opaque_may_be_smaller_but_centered():
+    C.validate(1200, 800, C.Crop(0, -200, 1200), False)  # ganzes Querformat im Kreis
+    C.validate(1200, 800, C.Crop(-200, 0, 1200, 90), False)
+    with pytest.raises(C.CropError, match="zu klein"):
+        C.validate(1200, 800, C.Crop(-2000, -2200, 5200), False)
+    with pytest.raises(C.CropError, match="Kreismitte"):
+        C.validate(1200, 800, C.Crop(900, 0, 1200), False)
+
+
+def test_opaque_smaller_is_filled_with_background():
+    out = C.render(marker_image(), C.Crop(-600, -800, 2400), (1, 2, 3))
+    n = out.width
+    assert out.getpixel((n // 2, 10)) == (1, 2, 3)
+    assert out.getpixel((10, n // 2)) == (1, 2, 3)
+    assert out.getpixel((n // 2, n // 2)) == pytest.approx((128, 128, 128), abs=2)
 
 
 def test_alpha_may_be_smaller_but_centered():

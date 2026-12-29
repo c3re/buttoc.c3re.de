@@ -25,7 +25,7 @@ MIN_CROP_PX = 64  # technische Untergrenze des Ausschnitts (≈ 23 dpi), nur geg
 MAX_OUT_DPI = 600
 WORK_EDGE = 4000  # längste Kante der Arbeitskopie
 PREVIEW_EDGE = 1600
-MIN_ALPHA_FILL = 0.25  # transparente Motive dürfen bis auf diesen Anteil verkleinert werden
+MIN_FILL = 0.25  # Motive dürfen bis auf diesen Anteil verkleinert werden
 
 _TRANSPOSE = {90: Image.Transpose.ROTATE_270, 180: Image.Transpose.ROTATE_180, 270: Image.Transpose.ROTATE_90}
 
@@ -84,9 +84,9 @@ def validate(w: int, h: int, crop: Crop, has_alpha: bool) -> float:
         raise CropError("Ungültiger Ausschnitt / invalid crop")
     rw, rh = rotated_size(w, h, crop.rot)
     tol = 0.5 + 0.002 * max(rw, rh)
-    if has_alpha:
-        # Transparente Motive: Hintergrundfarbe füllt den Rest, das Motiv muss aber im Kreis liegen
-        if crop.size > max(rw, rh) / MIN_ALPHA_FILL + tol:
+    if has_alpha or crop.size > min(rw, rh) + tol:
+        # Transparent oder kleiner als der Kreis: Hintergrundfarbe füllt den Rest, das Motiv muss aber im Kreis liegen
+        if crop.size > max(rw, rh) / MIN_FILL + tol:
             raise CropError("Dein Motiv ist zu klein im Kreis, bitte größer ziehen / your artwork is too small in the circle, please zoom in")
         cx, cy = crop.x + crop.size / 2, crop.y + crop.size / 2
         if not (-tol <= cx <= rw + tol and -tol <= cy <= rh + tol):
@@ -125,7 +125,7 @@ def render(img: Image.Image, crop: Crop, bg: tuple[int, int, int]) -> Image.Imag
     out = output_px(dpi_for(crop.size))
     k = out / crop.size
     canvas = Image.new("RGB", (out, out), bg)
-    # Schnitt Ausschnitt ∩ Bild (bei deckenden Bildern ist das der ganze Ausschnitt)
+    # Schnitt Ausschnitt ∩ Bild (füllt das Bild den Kreis, ist das der ganze Ausschnitt)
     x0, y0 = max(0.0, crop.x), max(0.0, crop.y)
     x1, y1 = min(float(img.width), crop.x + crop.size), min(float(img.height), crop.y + crop.size)
     if x1 - x0 < 1 - 1e-6 or y1 - y0 < 1 - 1e-6:  # Toleranz: Editor sendet z. B. y = 1e-16
